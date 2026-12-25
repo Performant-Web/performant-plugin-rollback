@@ -168,6 +168,82 @@ class CopyOnUpdateTest extends WP_UnitTestCase {
 		$this->assertSame( '1.0', $this->copy_version( $basename ) );
 	}
 
+	/**
+	 * Rows for one plugin, by slug.
+	 *
+	 * @param string $basename Plugin basename.
+	 * @return list<array<string, mixed>>
+	 */
+	protected function rows_for( string $basename ): array {
+		return array_values( array_filter( $this->rows(), static fn( $row ) => $row['slug'] === $basename ) );
+	}
+
+	public function test_a_later_bulk_run_logs_only_the_plugin_it_updated() {
+		$a = $this->fixtures->install_plugin( 'perfrb-a', '1.0' );
+		$b = $this->fixtures->install_plugin( 'perfrb-b', '1.0' );
+		Updates::plugin( $a, $this->fixtures->plugin_zip( 'perfrb-a', '1.1' ) );
+		$this->assertCount( 1, $this->rows() );
+
+		// A later request. The option still holds A's entry from the last one; A is listed but has no update offered.
+		$this->watcher->unhook();
+		$this->watcher = $this->make_watcher();
+		$this->watcher->hook();
+		Updates::bulk_plugins_requested( array( $b => $this->fixtures->plugin_zip( 'perfrb-b', '2.0' ) ), array( $a, $b ) );
+
+		$this->assertCount( 1, $this->rows_for( $a ), 'A must not get a second row from its earlier update.' );
+		$rows_b = $this->rows_for( $b );
+		$this->assertCount( 1, $rows_b );
+		$this->assertSame( '1.0', $rows_b[0]['from'] );
+		$this->assertSame( '2.0', $rows_b[0]['to'] );
+		$this->assertCount( 2, $this->rows() );
+	}
+
+	public function test_a_bulk_item_whose_install_fails_still_gets_its_row_and_the_others_complete() {
+		$a = $this->fixtures->install_plugin( 'perfrb-a', '1.0' );
+		$b = $this->fixtures->install_plugin( 'perfrb-b', '1.0' );
+
+		// A's install fails after its pre-install copy was made. A failed move is not enough here:
+		// core falls back to copying, so the install would still succeed.
+		$fail_a = static function ( $source, $remote_source, $upgrader, $extra ) use ( $a ) {
+			unset( $remote_source, $upgrader );
+			return ( $extra['plugin'] ?? '' ) === $a ? new \WP_Error( 'perfrb_test', 'The install of A failed.' ) : $source;
+		};
+		add_filter( 'upgrader_source_selection', $fail_a, 10, 4 );
+		$buffers = ob_get_level();
+		try {
+			Updates::bulk_plugins(
+				array(
+					$a => $this->fixtures->plugin_zip( 'perfrb-a', '2.0' ),
+					$b => $this->fixtures->plugin_zip( 'perfrb-b', '2.0' ),
+				)
+			);
+		} finally {
+			remove_filter( 'upgrader_source_selection', $fail_a, 10 );
+			while ( ob_get_level() > $buffers ) {
+				ob_end_clean(); // A failed install leaves core's output buffer open.
+			}
+		}
+
+		$this->assertSame( '1.0', $this->plugin_version_on_disk( $a ) );
+		$this->assertSame( '2.0', $this->plugin_version_on_disk( $b ) );
+		$rows_a = $this->rows_for( $a );
+		$this->assertCount( 1, $rows_a );
+		$this->assertSame( $rows_a[0]['from'], $rows_a[0]['to'], 'A did not change, so its row says nothing to restore.' );
+		$rows_b = $this->rows_for( $b );
+		$this->assertCount( 1, $rows_b );
+		$this->assertSame( '2.0', $rows_b[0]['to'] );
+	}
+
+	/**
+	 * Version of an installed plugin as it is on disk now.
+	 *
+	 * @param string $basename Plugin basename.
+	 */
+	protected function plugin_version_on_disk( string $basename ): string {
+		clearstatcache();
+		return (string) get_file_data( WP_PLUGIN_DIR . '/' . $basename, array( 'Version' => 'Version' ) )['Version'];
+	}
+
 	public function test_a_first_install_makes_no_copy_and_no_row() {
 		$extra = array(
 			'type'   => 'plugin',
