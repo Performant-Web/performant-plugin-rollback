@@ -19,6 +19,8 @@ final class Lifecycle {
 	 */
 	public static function activate( bool $network_wide ): void {
 		if ( ! is_multisite() ) {
+			// False (a folder we can't write) is reported on the screen through FilesystemCheck; activation goes on.
+			( new CopyStore() )->ensure();
 			return;
 		}
 

@@ -40,6 +40,9 @@ final class FailingFilesystem extends WP_Filesystem_Direct {
 	private $previous = null;
 
 	public function __construct() {
+		// WP_Filesystem() defines these only for the method it picks; as root that is not "direct".
+		defined( 'FS_CHMOD_DIR' ) || define( 'FS_CHMOD_DIR', 0755 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
+		defined( 'FS_CHMOD_FILE' ) || define( 'FS_CHMOD_FILE', 0644 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
 		parent::__construct( null );
 	}
 
