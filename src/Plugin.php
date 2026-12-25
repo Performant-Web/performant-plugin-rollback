@@ -37,6 +37,24 @@ final class Plugin {
 			( new UpdateWatcher() )->hook();
 		}
 
+		// Plugins can be deleted over REST, where is_admin() is false. add_action() costs no query or read (SPEC §6.9).
+		add_action(
+			'deleted_plugin',
+			static function ( $plugin_file, $deleted ) {
+				( new Pruner() )->plugin_deleted( (string) $plugin_file, (bool) $deleted );
+			},
+			10,
+			2
+		);
+		add_action(
+			'deleted_theme',
+			static function ( $stylesheet, $deleted ) {
+				( new Pruner() )->theme_deleted( (string) $stylesheet, (bool) $deleted );
+			},
+			10,
+			2
+		);
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
