@@ -196,7 +196,7 @@ Activation creates nothing but the empty copy folder (and refuses on multisite).
 
 ## 15. Open questions
 1. Where the copy folder lives and how its access guard works on nginx, which ignores `.htaccess` (a location outside the web root is not always possible). The developer, in the first issue; the answer must meet §6.6 or the folder is not created.
-2. Whether premium plugins that ship their own updater all pass through `upgrader_pre_install`. The developer tests two such updaters; an item that doesn't is listed on the screen as "not covered".
+2. Premium updaters, answered by the lab (`tests/phpunit/PremiumUpdaterTest.php`, with the two patterns simulated in `tests/phpunit/Lab/PremiumUpdaters.php`; no premium code is downloaded). An updater that adds its package to the `update_plugins` transient (EDD Software Licensing style) is installed by core's `Plugin_Upgrader`, so it passes through `upgrader_pre_install`: covered, with a copy and a log row. An updater that unzips over the plugin's folder with `unzip_file()` / `copy_dir()` does not: no copy, no row. The screen lists such items as "not covered" when the installed version differs from the `to` of the item's newest log row (items never logged can't be detected).
 3. How many "update broke my site" threads exist in the forums: not counted. The lead.
 
 ## 16. Sources

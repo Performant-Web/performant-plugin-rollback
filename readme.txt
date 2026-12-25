@@ -19,6 +19,10 @@ Performant Plugin Rollback keeps a copy of each plugin and theme just before it 
 
 Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item that has a copy, and exits 0 (also when there are none). `wp performant-rollback restore <slug> [--type=<plugin|theme>] --yes` restores an item and exits 0. Without `--yes` it prints the warning that database changes are not undone and exits 1, changing nothing. A refusal, an unknown name, or a name shared by a plugin and a theme (add `--type`) exits 1 with the reason.
 
+= Does it work with premium plugins? =
+
+It depends on how their updater installs the update. Updaters that hand the new version to WordPress's own updater (the usual licence-server pattern) are covered: a copy is kept before each update. Updaters that unzip files over the plugin themselves, and updates made by hand over FTP, are not seen by WordPress, so no copy is kept. Tools → Plugin Rollback lists an item as "not covered" when its version changed that way after an update we logged.
+
 = How do I get help? =
 
 Open Tools → Plugin Rollback, press Copy diagnostics at the bottom, and paste the text into your support request. It holds versions, the filesystem status and the newest log rows, and no passwords, user names, emails or file paths. The same section is in Tools → Site Health → Info. Nothing is sent anywhere.
