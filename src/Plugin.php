@@ -37,6 +37,10 @@ final class Plugin {
 			( new UpdateWatcher() )->hook();
 		}
 
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-rollback', new Cli() );
+		}
+
 		if ( is_admin() ) {
 			( new Admin\RollbackScreen() )->hook();
 		}
