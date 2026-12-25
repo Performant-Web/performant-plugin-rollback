@@ -26,6 +26,10 @@ final class Plugin {
 		if ( self::$booted ) {
 			return;
 		}
+		// Multisite is refused at activation (Lifecycle); if loaded anyway, hook nothing.
+		if ( is_multisite() ) {
+			return;
+		}
 		self::$booted = true;
 
 		/**

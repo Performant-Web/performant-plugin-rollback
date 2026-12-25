@@ -34,6 +34,7 @@ class PluginLoadsTest extends WP_UnitTestCase {
 
 	public function test_boot_runs_once() {
 		Plugin::boot();
-		$this->assertSame( 1, did_action( 'perfrollback_loaded' ) );
+		// On multisite, boot() hooks nothing (Lifecycle refuses activation there).
+		$this->assertSame( is_multisite() ? 0 : 1, did_action( 'perfrollback_loaded' ) );
 	}
 }
