@@ -8,7 +8,7 @@ const PLUGIN = 'performant-plugin-rollback/performant-plugin-rollback';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'tools.php → tools.php?page=performant-plugin-rollback', label: 'Plugin Rollback' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );

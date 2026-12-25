@@ -11,9 +11,9 @@ Keeps a copy of each plugin and theme just before it updates, logs every update,
 
 == Description ==
 
-Performant Plugin Rollback is in development and not yet released.
+Performant Plugin Rollback keeps a copy of each plugin and theme just before it updates and logs every update. Tools → Plugin Rollback shows whether copies are being kept (and why not, if they are not) and the newest 200 updates, with a Restore link on the latest update of each item.
 
 == Changelog ==
 
 = 0.1.0 =
-* In development.
+* Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.

@@ -1,0 +1,197 @@
+<?php
+/**
+ * Tools → Plugin Rollback: the status line and the update log (SPEC §9, F3, F5, flows 2, 3, 4, 7).
+ *
+ * @package Performant\PluginRollback
+ */
+
+namespace Performant\PluginRollback\Admin;
+
+use Performant\PluginRollback\CopyVerifier;
+use Performant\PluginRollback\FilesystemCheck;
+use Performant\PluginRollback\Pruner;
+use Performant\PluginRollback\UpdateLog;
+
+/**
+ * Server-rendered, no JavaScript and no assets. Restore links lead to the confirm page; nothing is changed here.
+ */
+final class RollbackScreen {
+
+	const SLUG = 'performant-plugin-rollback';
+
+	/**
+	 * Capability to see the screen: editors and administrators (SPEC §9 roles).
+	 */
+	const CAPABILITY = 'edit_others_posts';
+
+	/**
+	 * Hook the menu entry.
+	 */
+	public function hook(): void {
+		add_action( 'admin_menu', array( $this, 'add_menu' ) );
+	}
+
+	/**
+	 * Add the one submenu, under Tools.
+	 */
+	public function add_menu(): void {
+		$suffix = add_management_page(
+			__( 'Plugin Rollback', 'performant-plugin-rollback' ),
+			__( 'Plugin Rollback', 'performant-plugin-rollback' ),
+			self::CAPABILITY,
+			self::SLUG,
+			array( $this, 'render' )
+		);
+		if ( $suffix ) {
+			add_action( 'load-' . $suffix, array( $this, 'on_load' ) );
+		}
+	}
+
+	/**
+	 * Drop copies that no longer belong to anything before the screen shows them.
+	 */
+	public function on_load(): void {
+		( new Pruner() )->discard_stale();
+	}
+
+	/**
+	 * Print the screen.
+	 */
+	public function render(): void {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-plugin-rollback' ), 403 );
+		}
+		$status = ( new FilesystemCheck() )->status();
+		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
+
+		echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+		$this->render_status( $status );
+		if ( ! $rows ) {
+			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p></div>';
+			return;
+		}
+		$this->render_table( $rows, $status );
+		echo '</div>';
+	}
+
+	/**
+	 * The top line.
+	 *
+	 * @param array{copies: bool, restores: bool, reason: string, code: string} $status Filesystem status.
+	 */
+	private function render_status( array $status ): void {
+		if ( 'ok' === $status['code'] ) {
+			echo '<p>' . esc_html__( 'Copies are being kept: each plugin and theme is copied just before it updates.', 'performant-plugin-rollback' ) . '</p>';
+			return;
+		}
+		echo '<div class="notice notice-warning inline"><p>' . esc_html( $status['reason'] ) . '</p></div>';
+	}
+
+	/**
+	 * The log table.
+	 *
+	 * @param list<array<string, mixed>>                                        $rows   Newest first.
+	 * @param array{copies: bool, restores: bool, reason: string, code: string} $status Filesystem status.
+	 */
+	private function render_table( array $rows, array $status ): void {
+		$verifier = new CopyVerifier();
+		$seen     = array();
+		$format   = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
+
+		echo '<table class="widefat striped"><thead><tr>';
+		foreach ( array( __( 'Item', 'performant-plugin-rollback' ), __( 'Type', 'performant-plugin-rollback' ), __( 'Version', 'performant-plugin-rollback' ), __( 'When', 'performant-plugin-rollback' ), __( 'How', 'performant-plugin-rollback' ), __( 'Copy', 'performant-plugin-rollback' ), __( 'Action', 'performant-plugin-rollback' ) ) as $label ) {
+			echo '<th scope="col">' . esc_html( $label ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		// Rows arrive newest first by time; the newest update of an item is the one with the highest id.
+		$newest = array();
+		foreach ( $rows as $row ) {
+			if ( 'update' === ( $row['event'] ?? '' ) ) {
+				$key            = $row['type'] . "\0" . $row['slug'];
+				$newest[ $key ] = max( $newest[ $key ] ?? 0, (int) $row['id'] );
+			}
+		}
+		foreach ( $rows as $row ) {
+			$key    = $row['type'] . "\0" . $row['slug'];
+			$latest = 'update' === ( $row['event'] ?? '' ) && (int) $row['id'] === $newest[ $key ] && empty( $seen[ $key ] );
+			if ( $latest ) {
+				$seen[ $key ] = true;
+			}
+			$action = $latest ? $this->action_cell( $row, $status, $verifier ) : '';
+			echo '<tr><td>' . esc_html( (string) ( $row['name'] ?? $row['slug'] ) ) . '</td>'
+				. '<td>' . esc_html( 'theme' === $row['type'] ? __( 'Theme', 'performant-plugin-rollback' ) : __( 'Plugin', 'performant-plugin-rollback' ) ) . '</td>'
+				. '<td>' . esc_html( $row['from'] . ' → ' . $row['to'] ) . '</td>'
+				. '<td>' . esc_html( (string) wp_date( $format, (int) $row['time'] ) ) . '</td>'
+				. '<td>' . esc_html( $this->how( $row ) ) . '</td>'
+				. '<td>' . esc_html( $this->copy_text( $row ) ) . '</td>'
+				. '<td>' . $action . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Built by action_cell(), escaped there.
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * Automatic, Manual or Restore.
+	 *
+	 * @param array<string, mixed> $row Log row.
+	 */
+	private function how( array $row ): string {
+		if ( 'restore' === ( $row['event'] ?? '' ) ) {
+			return __( 'Restore', 'performant-plugin-rollback' );
+		}
+		return ! empty( $row['auto'] ) ? __( 'Automatic', 'performant-plugin-rollback' ) : __( 'Manual', 'performant-plugin-rollback' );
+	}
+
+	/**
+	 * The Copy column.
+	 *
+	 * @param array<string, mixed> $row Log row.
+	 */
+	private function copy_text( array $row ): string {
+		if ( 'restore' === ( $row['event'] ?? '' ) ) {
+			return '—';
+		}
+		if ( 'kept' === ( $row['copy'] ?? '' ) ) {
+			return __( 'Kept', 'performant-plugin-rollback' );
+		}
+		/* translators: %s: why no copy was kept. */
+		return sprintf( __( 'No copy kept: %s', 'performant-plugin-rollback' ), (string) ( $row['reason'] ?? '' ) );
+	}
+
+	/**
+	 * The action cell of an item's newest update row, as escaped HTML.
+	 *
+	 * @param array<string, mixed>                                              $row      Log row.
+	 * @param array{copies: bool, restores: bool, reason: string, code: string} $status   Filesystem status.
+	 * @param CopyVerifier                                                      $verifier Verifier.
+	 */
+	private function action_cell( array $row, array $status, CopyVerifier $verifier ): string {
+		$type = (string) $row['type'];
+		if ( ! current_user_can( 'theme' === $type ? 'update_themes' : 'update_plugins' ) ) {
+			return '';
+		}
+		$nothing = esc_html__( 'Nothing to restore', 'performant-plugin-rollback' );
+		if ( $row['from'] === $row['to'] ) {
+			return $nothing;
+		}
+		if ( ! $status['restores'] ) {
+			return '';
+		}
+		$verdict = $verifier->verify( $type, (string) $row['slug'] );
+		if ( $verdict['ok'] ) {
+			$url = add_query_arg(
+				array(
+					'page'   => self::SLUG,
+					'action' => 'confirm',
+					'type'   => rawurlencode( $type ),
+					'slug'   => rawurlencode( (string) $row['slug'] ),
+				),
+				admin_url( 'tools.php' )
+			);
+			return '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Restore', 'performant-plugin-rollback' ) . '</a>';
+		}
+		if ( 'same-version' === $verdict['code'] ) {
+			return $nothing;
+		}
+		return 'no-copy' === $verdict['code'] ? '' : esc_html( $verdict['reason'] );
+	}
+}
