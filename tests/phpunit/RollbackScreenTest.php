@@ -128,6 +128,16 @@ class RollbackScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'No updates yet. The next time a plugin or theme updates', $this->render() );
 	}
 
+	public function test_the_screen_says_what_uninstall_removes() {
+		$sentence = 'Uninstalling this plugin removes all copies and the update log. Deactivating keeps them; restores are available while the plugin is active.';
+		$this->assertStringContainsString( $sentence, $this->render() );
+
+		$this->update_plugin( 'perfrb-one', '1.0', '1.1' );
+		$html = $this->render();
+		$this->assertStringContainsString( $sentence, $html );
+		$this->assertLessThan( strpos( $html, $sentence ), strpos( $html, '</table>' ), 'The sentence is under the log table.' );
+	}
+
 	public function test_a_filesystem_that_cannot_be_written_gives_the_reason() {
 		$this->update_plugin( 'perfrb-one', '1.0', '1.1' );
 		add_filter( 'filesystem_method', fn() => 'ftpext' );
