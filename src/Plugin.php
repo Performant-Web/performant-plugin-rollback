@@ -43,6 +43,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			( new Admin\RollbackScreen() )->hook();
+			( new Diagnostics() )->hook();
 		}
 
 		// Plugins can be deleted over REST, where is_admin() is false. add_action() costs no query or read (SPEC §6.9).
