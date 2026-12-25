@@ -50,6 +50,25 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( array(), array_filter( array_keys( $new ), static fn( $k ) => str_starts_with( $k, 'perfrollback_' ) ) );
 	}
 
+	public function test_single_site_activation_creates_the_empty_copy_folder_with_guards() {
+		if ( is_multisite() ) {
+			$this->markTestSkipped( 'Single site only.' );
+		}
+		$root = ( new \Performant\PluginRollback\CopyStore() )->root();
+		$lab  = ( new \Performant\PluginRollback\Tests\Lab\FailingFilesystem() )->install();
+		$lab->delete( $root, true );
+		try {
+			$this->assertNull( $this->activate( false ) );
+		} finally {
+			$lab->restore();
+		}
+		$this->assertFileExists( "$root/index.php" );
+		$this->assertFileExists( "$root/.htaccess" );
+		$this->assertDirectoryExists( "$root/plugins" );
+		$this->assertDirectoryExists( "$root/themes" );
+		$lab->delete( $root, true );
+	}
+
 	public function test_deactivation_removes_no_option_or_file() {
 		update_option( 'perfrollback_keep', 'yes' );
 		$this->assertFileExists( PERFROLLBACK_FILE );
