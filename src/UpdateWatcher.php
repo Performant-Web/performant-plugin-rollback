@@ -48,6 +48,14 @@ final class UpdateWatcher {
 	private array $automatic = array();
 
 	/**
+	 * Items whose copy and pending entry were made in this request, by `type:slug`. Only these get a
+	 * row: an entry left in the option by an earlier request is stale and must not be logged again.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $copied = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Copier|null    $copier Copier; the default one when null.
@@ -150,7 +158,8 @@ final class UpdateWatcher {
 			'reason' => $result['reason'],
 		);
 		update_option( self::PENDING_OPTION, $pending, false );
-		$this->pending = $pending;
+		$this->pending                 = $pending;
+		$this->copied[ "$type:$slug" ] = true;
 	}
 
 	/**
@@ -185,6 +194,9 @@ final class UpdateWatcher {
 	 * @return array<string, mixed>|null
 	 */
 	private function row( string $type, string $slug ): ?array {
+		if ( ! isset( $this->copied[ "$type:$slug" ] ) ) {
+			return null; // Not updated in this request: the entry is from an earlier one (issue #24).
+		}
 		$entry = $this->pending()[ "$type:$slug" ] ?? null;
 		if ( ! is_array( $entry ) ) {
 			return null;

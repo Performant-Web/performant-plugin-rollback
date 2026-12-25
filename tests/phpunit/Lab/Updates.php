@@ -53,6 +53,18 @@ final class Updates {
 	}
 
 	/**
+	 * Bulk update where only some of the requested plugins have an update offered, as core does
+	 * when a plugin in the list has no update any more (the others are skipped before the install).
+	 *
+	 * @param array<string,string> $offered   Basename => zip path, for the plugins that have an update.
+	 * @param string[]             $requested Basenames the bulk run is asked to update.
+	 * @return mixed Result of Plugin_Upgrader::bulk_upgrade().
+	 */
+	public static function bulk_plugins_requested( array $offered, array $requested ) {
+		return self::with_packages( 'plugins', $offered, 'manual', static fn( $skin ) => ( new Plugin_Upgrader( $skin ) )->bulk_upgrade( $requested ) );
+	}
+
+	/**
 	 * Update one theme from a local zip.
 	 *
 	 * @param string $stylesheet Theme folder.
