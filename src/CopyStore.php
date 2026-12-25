@@ -153,6 +153,40 @@ final class CopyStore {
 	}
 
 	/**
+	 * Delete the copy of an item that is no longer installed (it was just deleted).
+	 *
+	 * Builds the same folder name as path() with the same safety checks, but does not need the item
+	 * to be installed.
+	 *
+	 * @param string $type `plugin` or `theme`.
+	 * @param string $slug Plugin basename or theme stylesheet.
+	 * @return bool True when no copy is left.
+	 */
+	public function remove_deleted( string $type, string $slug ): bool {
+		try {
+			if ( 'plugin' === $type ) {
+				$dir    = dirname( $slug );
+				$folder = '.' === $dir ? pathinfo( $slug, PATHINFO_FILENAME ) : $dir;
+				if ( ! $this->safe_name( $folder ) || ( '.' !== $dir && ! $this->safe_name( basename( $slug ) ) ) || plugin_basename( PERFROLLBACK_FILE ) === $slug ) {
+					return false;
+				}
+				$path = $this->inside( $this->root() . "/plugins/$folder" );
+			} elseif ( 'theme' === $type && $this->safe_name( $slug ) ) {
+				$path = $this->inside( $this->root() . "/themes/$slug" );
+			} else {
+				return false;
+			}
+		} catch ( InvalidArgumentException $e ) {
+			return false;
+		}
+		$fs = $this->fs();
+		if ( ! $fs ) {
+			return false;
+		}
+		return ! $fs->exists( $path ) || $fs->delete( $path, true );
+	}
+
+	/**
 	 * Folder name of an installed plugin, after the safety checks.
 	 *
 	 * @param string $basename Plugin basename.

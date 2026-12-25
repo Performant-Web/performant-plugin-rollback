@@ -195,4 +195,31 @@ class CopyStoreTest extends WP_UnitTestCase {
 		$this->expectException( InvalidArgumentException::class );
 		$this->store->replace( 'plugin', $basename, WP_PLUGIN_DIR . '/perfrb-one' );
 	}
+
+	public function test_remove_deleted_refuses_unsafe_names_and_stays_inside() {
+		$this->store->ensure();
+		$outside = dirname( $this->store->root() ) . '/perfrb-outside-' . wp_generate_password( 6, false );
+		wp_mkdir_p( $outside );
+		foreach ( array( '..', '../x', 'a/../..', '/', '', 'bad name/x.php' ) as $slug ) {
+			$this->assertFalse( $this->store->remove_deleted( 'plugin', $slug ), $slug );
+		}
+		foreach ( array( '..', '../x', '/', '', '.' ) as $slug ) {
+			$this->assertFalse( $this->store->remove_deleted( 'theme', $slug ), $slug );
+		}
+		$this->assertFalse( $this->store->remove_deleted( 'other', 'x' ) );
+		$this->assertDirectoryExists( $outside );
+		$this->assertDirectoryExists( $this->store->root() . '/plugins' );
+		$this->direct->delete( $outside, true );
+	}
+
+	public function test_remove_deleted_removes_a_copy_of_an_item_that_is_gone() {
+		$this->store->ensure();
+		wp_mkdir_p( $this->store->root() . '/plugins/perfrb-gone' );
+		wp_mkdir_p( $this->store->root() . '/themes/perfrb-gone-theme' );
+		$this->assertTrue( $this->store->remove_deleted( 'plugin', 'perfrb-gone/perfrb-gone.php' ) );
+		$this->assertTrue( $this->store->remove_deleted( 'theme', 'perfrb-gone-theme' ) );
+		$this->assertTrue( $this->store->remove_deleted( 'theme', 'perfrb-gone-theme' ), 'No copy left counts as success.' );
+		$this->assertDirectoryDoesNotExist( $this->store->root() . '/plugins/perfrb-gone' );
+		$this->assertDirectoryDoesNotExist( $this->store->root() . '/themes/perfrb-gone-theme' );
+	}
 }
