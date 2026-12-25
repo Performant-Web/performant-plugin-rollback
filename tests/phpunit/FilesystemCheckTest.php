@@ -108,6 +108,11 @@ class FilesystemCheckTest extends WP_UnitTestCase {
 		$this->assertTrue( ( new FilesystemCheck( null, fn() => 30 * self::MB ) )->has_space( 15 * self::MB ) );
 	}
 
+	public function test_free_bytes_returns_what_the_reader_returns() {
+		$this->assertSame( 5 * self::MB, ( new FilesystemCheck( null, fn() => 5 * self::MB ) )->free_bytes() );
+		$this->assertFalse( ( new FilesystemCheck( null, fn() => false ) )->free_bytes() );
+	}
+
 	public function test_has_space_assumes_room_when_free_space_is_unknown() {
 		$check = new FilesystemCheck( null, fn() => false );
 		$this->assertTrue( $check->has_space( 500 * self::MB ) );
