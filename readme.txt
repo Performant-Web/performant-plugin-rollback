@@ -13,8 +13,15 @@ Keeps a copy of each plugin and theme just before it updates, logs every update,
 
 Performant Plugin Rollback keeps a copy of each plugin and theme just before it updates and logs every update. Tools → Plugin Rollback shows whether copies are being kept (and why not, if they are not) and the newest 200 updates, with a Restore link on the latest update of each item.
 
+== Frequently Asked Questions ==
+
+= Can I use WP-CLI? =
+
+Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item that has a copy, and exits 0 (also when there are none). `wp performant-rollback restore <slug> [--type=<plugin|theme>] --yes` restores an item and exits 0. Without `--yes` it prints the warning that database changes are not undone and exits 1, changing nothing. A refusal, an unknown name, or a name shared by a plugin and a theme (add `--type`) exits 1 with the reason.
+
 == Changelog ==
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
+* WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
 * Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.
