@@ -1,0 +1,205 @@
+# SPEC: Performant Plugin Rollback
+
+<!-- This file moves to a public repo. Facts about other plugins only: nothing about the companies behind them, and nothing about our plans. -->
+
+| Field | Value |
+| --- | --- |
+| Slug | `performant-plugin-rollback` (free on WordPress.org: not confirmed, the plugin URL answered with a redirect to search when checked 2026-12-25; recheck before submission) |
+| Status | approved 2026-12-25 |
+| Category | site-health-performance |
+| Last updated | 2026-12-25 |
+| Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
+| Research | factory `research/performant-update-log.md` (figures of 2026-12-25) |
+| Prefix | `perfrollback_` (options, hooks); namespace `Performant\PluginRollback`; REST `performant-plugin-rollback/v1`; CLI `wp performant-rollback` |
+
+## 1. One-liner
+Keeps a copy of each plugin and theme just before it updates, logs every update, and puts the old copy back in one click.
+
+## 2. The problem and who has it
+A plugin or theme update breaks the site, often during an automatic update at night with nobody watching. The owner needs the old version back in minutes and a record of what changed and when.
+
+| User | Job they hire it for | How they'll judge it |
+| --- | --- | --- |
+| Site owner | Undo the update that broke the site | One click; the site works; nothing half-restored |
+| Agency or freelancer | See what auto-updates changed on a client site overnight | A list: what, when, from which version to which |
+| Developer | Restore from a script after a bad deploy | WP-CLI with exit codes |
+
+## 3. Evidence: the pains we fix
+
+Figures and reviews read 2026-12-25 (research). Only the leader's one-star reviews were read (4 in total).
+
+| # | Pain (their words) | Source links | Our answer |
+| --- | --- | --- | --- |
+| P1 | "Rollback failed, site crashed" | [reviews](https://wordpress.org/support/plugin/wp-rollback/reviews/?filter=1) | Write to a temp folder, then swap; put the old folder back if anything fails (F4, §6.3) |
+| P2 | "apparently not working for themes rollback on multisites" | [reviews](https://wordpress.org/support/plugin/wp-rollback/reviews/?filter=1) | Multisite is not supported in v0.1, and the plugin says so instead of failing (§11) |
+| P3 | Rollback of premium plugins and themes is in the leader's paid tier (its own description, not a complaint) | [description](https://wordpress.org/plugins/wp-rollback/) | The copy is local, so any plugin or theme on the site can be restored (F1) |
+| P4 | Activity logging is in the leader's paid tier (its own description, not a complaint) | [description](https://wordpress.org/plugins/wp-rollback/) | An update log, free (F3) |
+
+Forum threads about "an update broke my site" were not counted (§15.1).
+
+## 4. Competitors and our angle
+
+Figures from the WordPress.org API, 2026-12-25.
+
+| Plugin | Active installs | Last updated | Rating | Does well | Falls short |
+| --- | --- | --- | --- | --- | --- |
+| [WP Rollback](https://wordpress.org/plugins/wp-rollback/) | 200,000+ | 2026-12-15 | 4.9 (215) | Rolls back plugins and themes | Per its description, premium rollback and activity logging are in its Pro version |
+| [WP Downgrade](https://wordpress.org/plugins/wp-downgrade/) | 100,000+ | 2026-10-07 | 4.8 (169) | Not read in detail | Not read in detail |
+| [Core Rollback](https://wordpress.org/plugins/core-rollback/) | 20,000+ | 2026-07-30 | 4.7 (16) | Rolls back WordPress itself | Not for plugins or themes |
+| [Easy Updates Manager](https://wordpress.org/plugins/stops-core-theme-and-plugin-updates/) | 300,000+ | 2026-12-07 | 4.8 (727) | Controls which updates run | Not read in detail |
+| [Simple History](https://wordpress.org/plugins/simple-history/) | 300,000+ | 2026-12-24 | 4.9 (498) | Logs site events | A log only, no restore |
+
+**Our angle in one sentence:** the copy is made on your own server just before the update, so it works for premium and custom plugins too, with no download and no outside request.
+
+**Parity with the closest competitor's free version** (WP Rollback, its WordPress.org page as read in the research of 2026-12-25; not installed):
+
+| Their free version | Ours (v0.1 / later / not doing) | Where |
+| --- | --- | --- |
+| Roll back a plugin | v0.1, to the version just before the last update | F1, F4 |
+| Roll back a theme | v0.1 | F1, F4 |
+| Choose any older version from the WordPress.org directory | not doing: it needs a download from another site | §6.1 |
+| Roll back premium plugins and themes (their Pro) | v0.1, free | F1 |
+| Activity logging (their Pro) | v0.1, free: what, when, from, to | F3 |
+| Roll back WordPress core | not doing | §7 |
+
+## 5. Search keywords
+
+| Field | Value |
+| --- | --- |
+| Head keyword phrase (in the name) | plugin rollback |
+| Tags (up to 5) | rollback, plugin update, update log, restore plugin, downgrade |
+| Other phrases for the readme | undo plugin update, update history, revert plugin, plugin broke my site |
+
+Chosen from what people type and what the leaders are called (research searches: "plugin rollback", "update history", "downgrade plugin"); search volumes were not measured.
+
+## 6. Must never
+1. **Download from or send anything to another site.** The copy is made from files already on the server; the plugin makes no outside request.
+2. **Restore without the warning.** Every restore says first that database changes made by the newer version are not undone, and needs a confirm click.
+3. **Leave half a plugin.** A restore writes to a temporary folder, then swaps; if any step fails the current folder is put back untouched and the screen says what failed.
+4. **Block or fail an update because of us.** If a copy can't be made (no space, read-only, error), the update goes ahead and the log says "no copy kept" with the reason.
+5. **Keep more than one copy per item,** or grow without limit: the log is capped (§9) and copies are removed when their plugin or theme is deleted.
+6. **Keep copies where a visitor can read them.** The copy folder refuses direct web access and is never listed by a front-end URL.
+7. **Copy or restore itself while it is updating.** Our own folder is never snapshotted or restored.
+8. **Fail silently on a filesystem we can't write.** On a read-only or FTP-only filesystem the screen says copies are not being kept and why.
+9. **Do anything on a front-end page load** (no query, no file read).
+
+## 7. Scope
+
+All free, no Pro code in v0.1.
+
+| Capability | In v0.1 |
+| --- | --- |
+| F1 Copy of each plugin and theme folder just before an update (manual, bulk or automatic), any plugin or theme on the site | yes |
+| F2 One copy per item; the older copy is removed when a new one is made | yes |
+| F3 Update log: item, type, from version, to version, time, automatic or manual, copy kept or not (and why not) | yes |
+| F4 Restore in one click, with the database warning, via temp folder and swap | yes |
+| F5 Filesystem and space check, shown on the screen | yes |
+| F6 WP-CLI: `list`, `restore <slug>` | yes |
+| F7 Copy diagnostics (CORE C8) | yes |
+
+**Not doing in v0.1, and why:** more than one copy per item (disk use); WordPress core and translation updates (not plugin or theme files); picking an older version from the directory (needs a download); database rollback (not possible safely); multisite; updates made by hand over FTP or file manager (our hooks never see them); email alerts; restore of several items at once.
+
+## 8. User flows and acceptance criteria
+
+1. **An update runs** (F1, F2, F3)
+   - [ ] Given plugin A at 1.0 is active, when it is updated to 1.1 from the Plugins screen, then a copy of the 1.0 folder exists and the log has one row: A, plugin, 1.0 → 1.1, the time, manual, copy kept.
+   - [ ] Given a copy of A at 1.0 exists, when A updates to 1.2, then the copy is now 1.1 and there is no 1.0 copy.
+   - [ ] Given a theme, an automatic (cron) update and a bulk update of three plugins, then each gets one copy and one log row, automatic ones marked automatic.
+   - [ ] Given a plugin installed for the first time, then no copy is made and nothing is logged.
+2. **When a copy can't be made** (F5, §6.4, §6.8)
+   - [ ] Given less free disk space than the folder needs (simulated), when the plugin updates, then the update completes, the log row says "no copy kept: not enough disk space", and any older copy of that item is left alone.
+   - [ ] Given a filesystem method other than direct (simulated), then no copies are made, updates complete, and the screen's top line says copies are not being kept and why.
+   - [ ] Given `DISALLOW_FILE_MODS` is true, then the screen says restores are off, and a restore request is refused.
+3. **Restore** (F4)
+   - [ ] Given a copy of A at 1.0 and A now at 1.1, when an administrator clicks Restore, then a page shows the database warning and a Confirm button; nothing changes until Confirm.
+   - [ ] When Confirm is clicked, then A's folder holds 1.0, its active state is unchanged, the copy is removed, and the log has a restore row (A, 1.1 → 1.0, time).
+   - [ ] Given a failure during the swap (simulated: the rename fails), then the 1.1 folder is intact, no temporary folder is left, and the screen says the restore did not happen and why.
+   - [ ] Given the copy's version differs from the log (altered or incomplete: main file missing or unreadable), then Restore is refused and says why.
+   - [ ] Given the installed version already equals the copy's version (the update failed), then the row shows "nothing to restore" and no button.
+4. **Read the log** (F3)
+   - [ ] Given 250 updates, then the screen lists the newest 200 and no more are stored.
+   - [ ] Given no updates yet, then the empty state says what the plugin will do on the next update.
+5. **From a script** (F6)
+   - [ ] `wp performant-rollback list` prints each item with a copy; `restore a --yes` restores and exits 0; without `--yes` it prints the database warning and exits 1; a refusal exits 1 with the reason.
+6. **Delete and uninstall**
+   - [ ] When plugin A is deleted, then its copy is removed; its log rows stay.
+   - [ ] On uninstall the copy folder and the log are removed, and the screen says so before then.
+7. **Not allowed**
+   - [ ] Without `update_plugins` (for a plugin) or `update_themes` (for a theme) there is no restore button and REST answers 403.
+
+## 9. Design
+- **Components** (CORE C5, C7, C8 and `Lifecycle` excluded): `UpdateWatcher` (the two upgrader hooks; ignores our own folder), `Copier` (copies a folder through `WP_Filesystem`), `CopyStore` (where copies live, the access guard, one per item), `FilesystemCheck` (method, free space, `DISALLOW_FILE_MODS`), `CopyVerifier` (version and main file match the log), `Restorer` (temp folder, swap, put back on failure), `UpdateLog` (the capped list), `Pruner` (removes an older copy, and copies of deleted items), `Versions` (reads an item's version from its header), `Rest`, `Cli`, `Admin\RollbackScreen`, `Admin\ConfirmRestore`.
+- **When it runs:** `upgrader_pre_install` (filter, returns its input unchanged, makes the copy), `upgrader_process_complete` (records the "to" version and finishes the log row), `deleted_plugin` and `deleted_theme` (prune). Nothing else runs outside our screen, REST and CLI.
+- **Copies** live in one folder under `wp-content` outside `plugins`, `themes` and `uploads`, each item in its own subfolder, with an `index.php` and a deny rule for web servers that read `.htaccess` (the exact folder is §15.1). A pending copy is recorded at `upgrader_pre_install`; if the update fails and `upgrader_process_complete` never fires, the copy is discarded the next time its version equals the installed one.
+
+| Setting / stored data | Where stored | Default | Removed on uninstall? |
+| --- | --- | --- | --- |
+| The copies | the folder above, one per item | none | yes, always (no keep-data option; the screen says so) |
+| Update log (newest 200 rows) | option `perfrollback_log`, not autoloaded | empty | yes |
+| Pending copy records | option `perfrollback_pending`, not autoloaded | empty | yes |
+
+- **Hooks and REST:** `POST /restore` (`type`, `slug`, `confirm`: true required) and `GET /log`; `update_plugins` or `update_themes` by type, REST nonce. Action `perfrollback_restored( $type, $slug, $from, $to )`; filter `perfrollback_skip_item( $skip, $type, $slug )` to leave an item out of copying.
+- **Admin UI:** Tools → Plugin Rollback (one submenu). Top line: whether copies are being kept (or why not). Table of the log with a Restore button on rows that have a copy. States: empty, loading, restore confirm, restoring, restored, failed (with the reason), read-only.
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `UpdateWatcher`, `Copier`, `Versions` | 1, 2 | administrator, cron |
+| `CopyStore`, `Pruner` | 1, 6 | administrator, cron |
+| `FilesystemCheck` | 2, 3 | administrator |
+| `CopyVerifier`, `Restorer`, `Admin\ConfirmRestore` | 3 | administrator |
+| `UpdateLog`, `Admin\RollbackScreen` | 1, 4, 7 | administrator, editor |
+| `Rest` | 3, 4, 7 | administrator, editor |
+| `Cli` | 5 | shell |
+
+## 10. Performance budget
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| Front-end page (active vs inactive) | +0 queries, 0 bytes of our code | PR gate (QUALITY.md §5) |
+| An update (the request that makes a copy) | at most 2 queries of our own and no outside request; copy time grows with folder size: recorded for a 50 MB fixture, not gated | PHPUnit; nightly measurement |
+| Our admin screen | at most 5 queries of our own | PHPUnit |
+| Background work | none | — |
+
+## 11. Compatibility
+- WordPress oldest-supported, most common and newest; PHP 8.0 and newest.
+- **Multisite: not supported in v0.1.** On a network the plugin refuses network activation with a plain message, because plugin and theme files are shared by every site and one site's restore would change all.
+- Runs alongside: update managers (Easy Updates Manager), plugins with their own updater (§15.2), caching and security plugins that lock files.
+- Block and classic editors, WooCommerce: not touched.
+
+## 12. Tests that prove it
+
+| Pain # / flow # | Test (type, file) | Passes when |
+| --- | --- | --- |
+| Flow 1, P3 | `tests/phpunit/CopyOnUpdateTest.php` | Copy and log row exist for plugin, theme, bulk and cron updates; none for a first install; the older copy is replaced |
+| Flow 2, §6.4, §6.8 | `tests/phpunit/CopyFailureTest.php` | Update completes with each simulated failure; log reason; screen line |
+| Flow 3, P1, §6.2, §6.3 | `tests/phpunit/RestorerTest.php` | Swap works; every simulated failing step leaves the current folder and no temp folder |
+| Flow 3 | `tests/e2e/restore.spec.ts` | The warning and Confirm show first; after Confirm the old version runs |
+| Flow 3 | `tests/phpunit/CopyVerifierTest.php` | Mismatch, missing main file and same-version copies are refused |
+| §6.1 | `tests/phpunit/NoOutsideRequestTest.php` | `pre_http_request` is never reached during copy, restore, screen or CLI |
+| §6.5, flow 4, 6 | `tests/phpunit/RetentionTest.php` | One copy per item; 200-row log cap; copy removed on delete |
+| §6.6 | `tests/phpunit/CopyStoreTest.php` | The folder holds the guard files and nothing is outside it |
+| §6.7 | `tests/phpunit/SelfGuardTest.php` | Our own update makes no copy and cannot be restored |
+| §6.9 | the front-end query budget in `bin/check` | +0 |
+| Flow 5 | `tests/phpunit/CliTest.php` | Output and exit codes as in §8 |
+| Flow 7, P2 | `tests/phpunit/PermissionsTest.php` | 403 without the capability; multisite activation refused |
+
+Edge cases to test: a very large theme; a plugin that is a single file (no folder); a theme that is the active parent of a child theme; a plugin with an uppercase or unusual folder name; two updates of the same item in one request; low free disk space; a restore while the site is serving requests; `DISALLOW_FILE_MODS`.
+
+## 13. Privacy, security and outside connections
+- **Outside connections: none.** Never telemetry.
+- Personal data: none stored. The log records no user, only automatic or manual.
+- Restore needs the capability for the type and the REST nonce, plus the explicit confirm (§6.2). Item slugs are validated against installed plugins and themes before any path is built, and every path is checked to stay inside the plugins, themes or copy folder (no `..`). Output is escaped.
+
+## 14. Install, upgrade, deactivate, uninstall
+Activation creates nothing but the empty copy folder (and refuses on multisite). Deactivation stops copying and logging; copies and the log stay, restore is available only while active. Uninstall removes the copy folder and the log (the screen says so). Upgrade path: none yet (first release).
+
+## 15. Open questions
+1. Where the copy folder lives and how its access guard works on nginx, which ignores `.htaccess` (a location outside the web root is not always possible). The developer, in the first issue; the answer must meet §6.6 or the folder is not created.
+2. Whether premium plugins that ship their own updater all pass through `upgrader_pre_install`. The developer tests two such updaters; an item that doesn't is listed on the screen as "not covered".
+3. How many "update broke my site" threads exist in the forums: not counted. The lead.
+
+## 16. Sources
+- Installs, ratings, dates: https://api.wordpress.org/plugins/info/1.2/ (`query_plugins`, searches "plugin rollback", "update history", "downgrade plugin"), 2026-12-25.
+- Reviews: https://wordpress.org/support/plugin/wp-rollback/reviews/?filter=1, 2026-12-25.
+- WP Rollback description: https://wordpress.org/plugins/wp-rollback/, 2026-12-25.
+- Hook reference: https://developer.wordpress.org/reference/hooks/upgrader_pre_install/, 2026-12-25.
