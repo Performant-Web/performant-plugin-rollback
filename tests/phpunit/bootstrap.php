@@ -49,3 +49,8 @@ require $perfrollback_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+// The update lab (not shipped).
+foreach ( array( 'Fixtures', 'Updates', 'FailingFilesystem' ) as $perfrollback_lab ) {
+	require_once __DIR__ . '/Lab/' . $perfrollback_lab . '.php';
+}
