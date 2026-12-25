@@ -32,6 +32,11 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		// Nothing is hooked on a front-end page load (SPEC §6.9); updates run in admin, cron or WP-CLI.
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			( new UpdateWatcher() )->hook();
+		}
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
