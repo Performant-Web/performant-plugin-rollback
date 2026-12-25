@@ -17,3 +17,4 @@ Performant Plugin Rollback keeps a copy of each plugin and theme just before it 
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
+* Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.

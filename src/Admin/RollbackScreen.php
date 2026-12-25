@@ -25,6 +25,22 @@ final class RollbackScreen {
 	const CAPABILITY = 'edit_others_posts';
 
 	/**
+	 * The confirm page and its POST handler.
+	 *
+	 * @var ConfirmRestore
+	 */
+	private ConfirmRestore $confirm;
+
+	/**
+	 * Constructor.
+	 *
+	 * @param ConfirmRestore|null $confirm Confirm page; the default when null.
+	 */
+	public function __construct( ?ConfirmRestore $confirm = null ) {
+		$this->confirm = $confirm ?? new ConfirmRestore();
+	}
+
+	/**
 	 * Hook the menu entry.
 	 */
 	public function hook(): void {
@@ -51,6 +67,7 @@ final class RollbackScreen {
 	 * Drop copies that no longer belong to anything before the screen shows them.
 	 */
 	public function on_load(): void {
+		$this->confirm->handle_post();
 		( new Pruner() )->discard_stale();
 	}
 
@@ -61,10 +78,17 @@ final class RollbackScreen {
 		if ( ! current_user_can( self::CAPABILITY ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-plugin-rollback' ), 403 );
 		}
+		if ( ConfirmRestore::requested() ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+			$this->confirm->render();
+			echo '</div>';
+			return;
+		}
 		$status = ( new FilesystemCheck() )->status();
 		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+		$this->confirm->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p></div>';
