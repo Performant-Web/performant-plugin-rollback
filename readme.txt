@@ -33,4 +33,5 @@ Open Tools → Plugin Rollback, press Copy diagnostics at the bottom, and paste 
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
 * WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
 * Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.
+* REST: `GET /log` and `POST /restore` under `performant-plugin-rollback/v1`, with the capability for the type, the REST nonce and an explicit confirm.
 * Copy diagnostics: a plain-text block on the screen and in Site Health → Info, to paste when asking for help.
