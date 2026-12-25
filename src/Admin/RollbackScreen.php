@@ -8,6 +8,7 @@
 namespace Performant\PluginRollback\Admin;
 
 use Performant\PluginRollback\CopyVerifier;
+use Performant\PluginRollback\Diagnostics;
 use Performant\PluginRollback\FilesystemCheck;
 use Performant\PluginRollback\Pruner;
 use Performant\PluginRollback\UpdateLog;
@@ -45,6 +46,7 @@ final class RollbackScreen {
 	 */
 	public function hook(): void {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 	}
 
 	/**
@@ -91,11 +93,44 @@ final class RollbackScreen {
 		$this->confirm->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
-			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p></div>';
+			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p>';
+		} else {
+			$this->render_table( $rows, $status );
+		}
+		$this->render_diagnostics();
+		echo '</div>';
+	}
+
+	/**
+	 * Load core's clipboard script on our screen only.
+	 *
+	 * @param string $hook_suffix Current admin page.
+	 */
+	public function enqueue( $hook_suffix ): void {
+		if ( 'tools_page_' . self::SLUG !== $hook_suffix || ConfirmRestore::requested() || ! current_user_can( 'update_plugins' ) ) {
 			return;
 		}
-		$this->render_table( $rows, $status );
-		echo '</div>';
+		wp_enqueue_script( 'clipboard' );
+		wp_add_inline_script(
+			'clipboard',
+			"document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('perfrollback-copy');if(!b||typeof ClipboardJS==='undefined'){return;}new ClipboardJS(b).on('success',function(){document.getElementById('perfrollback-copied').textContent=" . wp_json_encode( __( 'Copied.', 'performant-plugin-rollback' ) ) . ';});});'
+		);
+	}
+
+	/**
+	 * The Copy diagnostics section, for users who can update plugins. Select-all works without JavaScript.
+	 */
+	private function render_diagnostics(): void {
+		if ( ! current_user_can( 'update_plugins' ) ) {
+			return;
+		}
+		$text = ( new Diagnostics() )->text();
+		echo '<h2>' . esc_html__( 'Copy diagnostics', 'performant-plugin-rollback' ) . '</h2>';
+		echo '<p>' . esc_html__( 'If you ask for help, paste this. It holds no passwords, user names, emails or file paths, and nothing is sent anywhere.', 'performant-plugin-rollback' ) . '</p>';
+		echo '<p><label for="perfrollback-diagnostics" class="screen-reader-text">' . esc_html__( 'Diagnostics', 'performant-plugin-rollback' ) . '</label>';
+		echo '<textarea id="perfrollback-diagnostics" class="large-text code" rows="12" readonly="readonly">' . esc_textarea( $text ) . '</textarea></p>';
+		echo '<p><button type="button" class="button" id="perfrollback-copy" data-clipboard-target="#perfrollback-diagnostics">' . esc_html__( 'Copy diagnostics', 'performant-plugin-rollback' ) . '</button> ';
+		echo '<span class="screen-reader-text" id="perfrollback-copied" role="status" aria-live="polite"></span></p>';
 	}
 
 	/**

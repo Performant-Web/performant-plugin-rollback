@@ -128,7 +128,7 @@ All free, no Pro code in v0.1.
    - [ ] Without `update_plugins` (for a plugin) or `update_themes` (for a theme) there is no restore button and REST answers 403.
 
 ## 9. Design
-- **Components** (CORE C5, C7, C8 and `Lifecycle` excluded): `UpdateWatcher` (the two upgrader hooks; ignores our own folder), `Copier` (copies a folder through `WP_Filesystem`), `CopyStore` (where copies live, the access guard, one per item), `FilesystemCheck` (method, free space, `DISALLOW_FILE_MODS`), `CopyVerifier` (version and main file match the log), `Restorer` (temp folder, swap, put back on failure), `UpdateLog` (the capped list), `Pruner` (removes an older copy, and copies of deleted items), `Versions` (reads an item's version from its header), `Rest`, `Cli`, `Admin\RollbackScreen`, `Admin\ConfirmRestore`.
+- **Components** (CORE C5, C7, C8 and `Lifecycle` excluded): `UpdateWatcher` (the two upgrader hooks; ignores our own folder), `Copier` (copies a folder through `WP_Filesystem`), `CopyStore` (where copies live, the access guard, one per item), `FilesystemCheck` (method, free space, `DISALLOW_FILE_MODS`), `CopyVerifier` (version and main file match the log), `Restorer` (temp folder, swap, put back on failure), `UpdateLog` (the capped list), `Pruner` (removes an older copy, and copies of deleted items), `Versions` (reads an item's version from its header), `Rest`, `Cli`, `Admin\RollbackScreen`, `Admin\ConfirmRestore`, `Diagnostics` (CORE C8, here until the shared core is extracted).
 - **When it runs:** `upgrader_pre_install` (filter, returns its input unchanged, makes the copy), `upgrader_process_complete` (records the "to" version and finishes the log row), `deleted_plugin` and `deleted_theme` (prune). Nothing else runs outside our screen, REST and CLI.
 - **Copies** live in one folder under `wp-content` outside `plugins`, `themes` and `uploads`, each item in its own subfolder, with an `index.php` and a deny rule for web servers that read `.htaccess` (the exact folder is §15.1). A pending copy is recorded at `upgrader_pre_install`; if the update fails and `upgrader_process_complete` never fires, the copy is discarded the next time its version equals the installed one.
 
@@ -150,6 +150,7 @@ All free, no Pro code in v0.1.
 | `UpdateLog`, `Admin\RollbackScreen` | 1, 4, 7 | administrator, editor |
 | `Rest` | 3, 4, 7 | administrator, editor |
 | `Cli` | 5 | shell |
+| `Diagnostics` | F7 | administrator |
 
 ## 10. Performance budget
 
