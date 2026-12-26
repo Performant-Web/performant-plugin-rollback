@@ -39,8 +39,22 @@ class FilesystemCheckTest extends WP_UnitTestCase {
 		$this->fixtures = new Fixtures();
 		$this->lab      = ( new FailingFilesystem() )->install();
 		// As root, WordPress would pick FTP; the lab is the direct method, so say so.
-		add_filter( 'filesystem_method', fn() => 'direct' );
+		add_filter( 'filesystem_method', array( self::class, 'method_direct' ) );
 		$this->wipe();
+	}
+
+	/**
+	 * Filter callback: the direct method. Named, not a closure, so a failure in a separate process can be serialized.
+	 */
+	public static function method_direct(): string {
+		return 'direct';
+	}
+
+	/**
+	 * Filter callback: a method that is not direct.
+	 */
+	public static function method_ftpext(): string {
+		return 'ftpext';
 	}
 
 	public function tear_down() {
@@ -68,7 +82,7 @@ class FilesystemCheckTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_method_other_than_direct_turns_both_off() {
-		add_filter( 'filesystem_method', fn() => 'ftpext' );
+		add_filter( 'filesystem_method', array( self::class, 'method_ftpext' ) );
 		$status = ( new FilesystemCheck() )->status();
 		$this->assertFalse( $status['copies'] );
 		$this->assertFalse( $status['restores'] );
@@ -93,8 +107,10 @@ class FilesystemCheckTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_disallow_file_mods_is_checked_first() {
+		// A failure here is serialized back to the parent; keep closures in trace arguments out of it.
+		ini_set( 'zend.exception_ignore_args', '1' ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 		define( 'DISALLOW_FILE_MODS', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound
-		add_filter( 'filesystem_method', fn() => 'ftpext' );
+		add_filter( 'filesystem_method', array( self::class, 'method_ftpext' ) );
 		$status = ( new FilesystemCheck() )->status();
 		$this->assertFalse( $status['copies'] );
 		$this->assertFalse( $status['restores'] );
