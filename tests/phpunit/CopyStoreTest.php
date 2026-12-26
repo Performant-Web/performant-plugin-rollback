@@ -82,6 +82,31 @@ class CopyStoreTest extends WP_UnitTestCase {
 		return $out;
 	}
 
+	public function test_root_name_ends_in_a_random_key_kept_in_an_option() {
+		$key = get_option( 'perfrollback_store_key' );
+		$this->assertMatchesRegularExpression( '/^[A-Za-z0-9]{16}$/', (string) $key );
+		$this->assertSame( 'perfrollback-copies-' . $key, basename( $this->store->root() ) );
+		global $wpdb;
+		// WordPress stores "off" (6.6+) or "no" (older) for an option that is not autoloaded.
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'perfrollback_store_key' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertContains( $autoload, array( 'no', 'off' ), true );
+	}
+
+	public function test_two_installs_get_different_root_names() {
+		delete_option( 'perfrollback_store_key' );
+		$first = ( new CopyStore() )->root();
+		delete_option( 'perfrollback_store_key' );
+		$second = ( new CopyStore() )->root();
+		$this->assertNotSame( $first, $second );
+	}
+
+	public function test_reactivation_keeps_the_same_root_name() {
+		// Activation runs ensure() (SPEC §14); a second activation must not change the name.
+		$before = $this->store->root();
+		$this->assertTrue( $this->store->ensure() );
+		$this->assertSame( $before, ( new CopyStore() )->root() );
+	}
+
 	public function test_ensure_creates_guards_and_is_idempotent() {
 		$this->assertTrue( $this->store->ensure() );
 		$root = $this->store->root();

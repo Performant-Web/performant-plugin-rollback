@@ -14,7 +14,7 @@ function version(): string {
 
 function cleanUp(): void {
 	testsCli(
-		`wp plugin delete ${ FIXTURE } 2>/dev/null; rm -rf wp-content/${ FIXTURE }-src wp-content/${ FIXTURE }-1.1.zip wp-content/mu-plugins/perfrollback-update-offer.php wp-content/perfrollback-copies/plugin-${ FIXTURE }* ; true`
+		`wp plugin delete ${ FIXTURE } 2>/dev/null; rm -rf wp-content/${ FIXTURE }-src wp-content/${ FIXTURE }-1.1.zip wp-content/mu-plugins/perfrollback-update-offer.php wp-content/perfrollback-copies-*/plugins/${ FIXTURE }* ; true`
 	);
 }
 

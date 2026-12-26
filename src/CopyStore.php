@@ -17,10 +17,29 @@ final class CopyStore {
 	private const STAGING = '.staging';
 
 	/**
-	 * The copy folder: outside plugins, themes and uploads.
+	 * Option holding this install's random folder name part (not autoloaded; removed on uninstall).
+	 */
+	public const KEY_OPTION = 'perfrollback_store_key';
+
+	/**
+	 * The copy folder: outside plugins, themes and uploads. Its name carries a random key, so a visitor
+	 * cannot guess the path to a copy on a server that ignores the guard files (SPEC §15.1).
 	 */
 	public function root(): string {
-		return wp_normalize_path( WP_CONTENT_DIR . '/perfrollback-copies' );
+		return wp_normalize_path( WP_CONTENT_DIR . '/perfrollback-copies-' . $this->key() );
+	}
+
+	/**
+	 * This install's random key, made once and kept. Two installs never share a folder name.
+	 */
+	public function key(): string {
+		$key = get_option( self::KEY_OPTION, '' );
+		if ( ! is_string( $key ) || '' === $key ) {
+			add_option( self::KEY_OPTION, wp_generate_password( 16, false ), '', false );
+			// Another request may have written the key first; keep whichever one is stored.
+			$key = get_option( self::KEY_OPTION, '' );
+		}
+		return is_string( $key ) ? $key : '';
 	}
 
 	/**
