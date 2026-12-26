@@ -34,6 +34,7 @@ final class PremiumUpdaters {
 			$value->response[ $basename ] = (object) array(
 				'slug'        => dirname( $basename ),
 				'plugin'      => $basename,
+				// Core only needs a version newer than the installed one to offer the package; the zip's header sets the installed version.
 				'new_version' => '99',
 				'package'     => $zip,
 			);
@@ -65,9 +66,12 @@ final class PremiumUpdaters {
 	 */
 	public static function direct( string $basename, string $zip ): void {
 		add_filter( 'filesystem_method', $direct = static fn() => 'direct' ); // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments
-		WP_Filesystem();
-		unzip_file( $zip, WP_PLUGIN_DIR );
-		wp_clean_plugins_cache();
-		remove_filter( 'filesystem_method', $direct );
+		try {
+			WP_Filesystem();
+			unzip_file( $zip, WP_PLUGIN_DIR );
+			wp_clean_plugins_cache();
+		} finally {
+			remove_filter( 'filesystem_method', $direct );
+		}
 	}
 }
