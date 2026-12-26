@@ -10,3 +10,6 @@
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
+
+// The random key that names the copy folder (CopyStore::KEY_OPTION; SPEC §15.1).
+delete_option( 'perfrollback_store_key' );

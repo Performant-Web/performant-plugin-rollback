@@ -91,6 +91,8 @@ final class RollbackScreen {
 		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+		// Servers that ignore .htaccess (nginx) need this rule to keep copies unreadable by visitors (SPEC §15.1).
+		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to the server block so visitors cannot read the copies:', 'performant-plugin-rollback' ) . ' <code>' . esc_html( 'location ~ /wp-content/perfrollback-copies- { deny all; }' ) . '</code></p>';
 		$this->confirm->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
