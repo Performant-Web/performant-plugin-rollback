@@ -84,8 +84,17 @@ final class FilesystemCheck {
 	 * @param int $bytes Size of the copy.
 	 */
 	public function has_space( int $bytes ): bool {
-		$free = ( $this->free_space )( $this->disk_folder() );
+		$free = $this->free_bytes();
 		return false === $free || $free >= $bytes + self::MARGIN;
+	}
+
+	/**
+	 * Free bytes on the copy folder's disk; false when unknown.
+	 *
+	 * @return int|float|false
+	 */
+	public function free_bytes() {
+		return ( $this->free_space )( $this->disk_folder() );
 	}
 
 	/**

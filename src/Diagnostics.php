@@ -205,9 +205,7 @@ final class Diagnostics {
 	 * Free whole MB on the copy folder's disk; null when unknown.
 	 */
 	private function free_mb(): ?int {
-		$root = $this->store->root();
-		$dir  = is_dir( $root ) ? $root : WP_CONTENT_DIR;
-		$free = function_exists( 'disk_free_space' ) ? @disk_free_space( $dir ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Unknown space is reported as unknown.
+		$free = $this->check->free_bytes();
 		return false === $free ? null : (int) round( $free / MB_IN_BYTES );
 	}
 
