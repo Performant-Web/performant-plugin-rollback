@@ -129,9 +129,25 @@ final class Fixtures {
 		$files = $this->theme_files( $stylesheet, $version );
 		$blobs = intdiv( $megabytes, 10 );
 		for ( $i = 0; $i < $blobs; $i++ ) {
-			$files[ "$stylesheet/assets/blob-$i.bin" ] = random_bytes( 10 * 1024 * 1024 );
+			$files[ "$stylesheet/assets/blob-$i.bin" ] = $this->incompressible( "perfrb-blob-$i", 10 * 1024 * 1024 );
 		}
 		return $files;
+	}
+
+	/**
+	 * Bytes that do not compress and are the same on every run: chained SHA-256 blocks from a seed.
+	 *
+	 * @param string $seed  Seed; different seeds give different bytes.
+	 * @param int    $bytes Length.
+	 */
+	private function incompressible( string $seed, int $bytes ): string {
+		$blocks = array();
+		$block  = $seed;
+		for ( $length = 0; $length < $bytes; $length += 32 ) {
+			$block    = hash( 'sha256', $block, true );
+			$blocks[] = $block;
+		}
+		return substr( implode( '', $blocks ), 0, $bytes );
 	}
 
 	/**

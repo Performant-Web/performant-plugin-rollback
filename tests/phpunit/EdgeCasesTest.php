@@ -175,11 +175,12 @@ class EdgeCasesTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Version: 1.1', $this->read( $this->store->path( 'plugin', $basename ) . '/perfrb-one.php' ) );
 		$this->assertCount( 1, glob( $this->store->root() . '/plugins/*', GLOB_ONLYDIR ) );
+		// newest() is newest first (time, then id): the 1.1→1.2 row comes before the 1.0→1.1 row.
 		$rows = ( new UpdateLog() )->newest();
-		usort( $rows, static fn( $a, $b ) => $a['id'] <=> $b['id'] );
 		$this->assertCount( 2, $rows );
-		$this->assertSame( array( '1.0', '1.1' ), array( $rows[0]['from'], $rows[0]['to'] ) );
-		$this->assertSame( array( '1.1', '1.2' ), array( $rows[1]['from'], $rows[1]['to'] ) );
+		$this->assertSame( array( '1.1', '1.2' ), array( $rows[0]['from'], $rows[0]['to'] ) );
+		$this->assertSame( array( '1.0', '1.1' ), array( $rows[1]['from'], $rows[1]['to'] ) );
+		$this->assertGreaterThan( $rows[1]['id'], $rows[0]['id'] );
 	}
 
 	/**
