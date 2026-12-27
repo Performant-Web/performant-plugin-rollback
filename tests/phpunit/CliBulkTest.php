@@ -188,18 +188,31 @@ class CliBulkTest extends WP_UnitTestCase {
 
 	public function test_bad_lists_refuse_before_any_change() {
 		$this->update_both();
+		$many = array();
+		for ( $i = 1; $i <= 21; $i++ ) {
+			$many[] = 'perfrb-many-' . $i;
+			$this->fixtures->install_plugin( 'perfrb-many-' . $i, '1.0' );
+		}
+		$limit = 'Choose between 1 and 20 different items to restore.';
 		$lists = array(
-			'unknown'  => array( 'perfrb-one', 'nope' ),
-			'repeated' => array( 'perfrb-one', 'perfrb-two', 'perfrb-one' ),
-			'21 names' => array_merge( array( 'perfrb-one' ), array_fill( 0, 20, 'perfrb-two' ) ),
+			'unknown'  => array( array( 'perfrb-one', 'nope' ), 'No installed plugin or theme is called nope.' ),
+			'repeated' => array( array( 'perfrb-one', 'perfrb-two', 'perfrb-one' ), $limit ),
+			'21 names' => array( $many, $limit ),
 		);
-		foreach ( $lists as $label => $names ) {
-			$result = ( new Cli() )->run_restore_many( $names, array( 'yes' => true ) );
+		foreach ( $lists as $label => $case ) {
+			$result = ( new Cli() )->run_restore_many( $case[0], array( 'yes' => true ) );
 			$this->assertSame( 1, $result['exit'], $label );
 			$this->assertArrayNotHasKey( 'error', $result, $label );
 			$this->assertCount( 1, $result['lines'], $label );
+			$this->assertSame( $case[1], $result['lines'][0], $label );
 			$this->assertSame( '1.1', $this->version_of( 'perfrb-one' ), $label );
 			$this->assertSame( '2.1', $this->version_of( 'perfrb-two' ), $label );
+		}
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		$direct = new \WP_Filesystem_Direct( null );
+		foreach ( $many as $folder ) {
+			$direct->delete( WP_PLUGIN_DIR . '/' . $folder, true );
 		}
 	}
 }
