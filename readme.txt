@@ -31,7 +31,7 @@ What it does not do:
 
 = Can I use WP-CLI? =
 
-Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item that has a copy, and exits 0 (also when there are none). `wp performant-rollback restore <slug> [--type=<plugin|theme>] --yes` restores an item and exits 0. Without `--yes` it prints the warning that database changes are not undone and exits 1, changing nothing. A refusal, an unknown name, or a name shared by a plugin and a theme (add `--type`) exits 1 with the reason.
+Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item that has a copy, and exits 0 (also when there are none). `wp performant-rollback restore <slug> [--type=<plugin|theme>] --yes` restores an item and exits 0; `restore <slug> <slug>... --yes` restores up to 20 items, prints one line each, and exits 0 only if all were restored (otherwise 1, after trying the rest). Without `--yes` it prints the warning, once, that database changes are not undone and exits 1, changing nothing. A refusal, an unknown name, or a name shared by a plugin and a theme (add `--type`) exits 1 with the reason.
 
 = Can I restore several plugins at once? =
 
@@ -94,7 +94,8 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 
 = Unreleased =
 * Tick several rows and press Restore selected to restore them with one warning and one Confirm; each item gets its own result.
-* Changes made outside an update (FTP, a deploy) are logged when you open the screen.
+* Changes made outside an update (FTP, a deploy) are logged when you open the screen or run `wp performant-rollback list`.
+* WP-CLI: `wp performant-rollback restore a b --yes` restores several items, with one line each and exit codes.
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
