@@ -24,7 +24,7 @@ What it does not do:
 * It does not install an older version from the plugin directory.
 * It does not do a database rollback.
 * It does not work on multisite.
-* It does not see updates made by hand over FTP or a file manager.
+* It keeps no copy of updates made over FTP, a file manager or a deploy (they are logged when you open the screen).
 * It does not send email alerts.
 * It does not restore several items at once.
 
@@ -36,7 +36,11 @@ Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item 
 
 = Does it work with premium plugins? =
 
-It depends on how their updater installs the update. Updaters that hand the new version to WordPress's own updater (the usual licence-server pattern) are covered: a copy is kept before each update. Updaters that unzip files over the plugin themselves, and updates made by hand over FTP, are not seen by WordPress, so no copy is kept. Tools → Plugin Rollback lists an item as "not covered" when its version changed that way after an update we logged.
+It depends on how their updater installs the update. Updaters that hand the new version to WordPress's own updater (the usual licence-server pattern) are covered: a copy is kept before each update. Updaters that unzip files over the plugin themselves, and updates made by hand over FTP, are not seen by WordPress, so no copy is kept. When you open Tools → Plugin Rollback, an item whose version changed that way after an update we logged gets a row marked "Changed outside an update".
+
+= What does "Changed outside an update" mean? =
+
+Changed without WordPress's updater (FTP, a file manager, a deploy or the item's own updater), so no copy could be kept. The time is when Plugin Rollback noticed the change.
 
 = Are the copies private on nginx? =
 
@@ -84,6 +88,9 @@ No. The plugin says: `Performant Plugin Rollback does not support multisite yet.
 No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in or not. The Copy diagnostics block is only copied by you, when you paste it into a support request.
 
 == Changelog ==
+
+= Unreleased =
+* Changes made outside an update (FTP, a deploy) are logged when you open the screen.
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.

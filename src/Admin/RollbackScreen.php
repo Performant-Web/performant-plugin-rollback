@@ -7,12 +7,12 @@
 
 namespace Performant\PluginRollback\Admin;
 
+use Performant\PluginRollback\ChangeDetector;
 use Performant\PluginRollback\CopyVerifier;
 use Performant\PluginRollback\Diagnostics;
 use Performant\PluginRollback\FilesystemCheck;
 use Performant\PluginRollback\Pruner;
 use Performant\PluginRollback\UpdateLog;
-use Performant\PluginRollback\Versions;
 
 /**
  * Server-rendered, no JavaScript and no assets. Restore links lead to the confirm page; nothing is changed here.
@@ -72,6 +72,10 @@ final class RollbackScreen {
 	public function on_load(): void {
 		$this->confirm->handle_post();
 		( new Pruner() )->discard_stale();
+		// F9 writes only here: for those who may see the screen, and not on the confirm page (SPEC §9 v0.2).
+		if ( current_user_can( self::CAPABILITY ) && ! ConfirmRestore::requested() ) {
+			( new ChangeDetector() )->detect();
+		}
 	}
 
 	/**
@@ -98,7 +102,6 @@ final class RollbackScreen {
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p>';
 		} else {
-			$this->render_not_covered( $rows );
 			$this->render_table( $rows, $status );
 		}
 		echo '<p>' . esc_html__( 'Uninstalling this plugin removes all copies and the update log. Deactivating keeps them; restores are available while the plugin is active.', 'performant-plugin-rollback' ) . '</p>';
@@ -152,42 +155,6 @@ final class RollbackScreen {
 	}
 
 	/**
-	 * Items whose installed version differs from where their newest log row ended: they changed
-	 * outside WordPress's updater (SPEC §15.2). Read from the log and the item headers; no query.
-	 *
-	 * @param list<array<string, mixed>> $rows Log rows.
-	 */
-	private function render_not_covered( array $rows ): void {
-		$newest = array();
-		foreach ( $rows as $row ) {
-			$key = $row['type'] . "\0" . $row['slug'];
-			if ( ! isset( $newest[ $key ] ) || (int) $row['id'] > (int) $newest[ $key ]['id'] ) {
-				$newest[ $key ] = $row;
-			}
-		}
-		$lines = array();
-		foreach ( $newest as $row ) {
-			$installed = 'theme' === $row['type']
-				? Versions::theme( get_theme_root( (string) $row['slug'] ) . '/' . $row['slug'] )
-				: Versions::plugin( Versions::main_file( WP_PLUGIN_DIR . '/' . dirname( (string) $row['slug'] ), (string) $row['slug'] ) );
-			// '' means deleted or unreadable: skipped.
-			if ( '' !== $installed && $installed !== (string) $row['to'] ) {
-				$name           = (string) ( $row['name'] ?? $row['slug'] );
-				$lines[ $name ] = $name . ': ' . $row['to'] . ' → ' . $installed;
-			}
-		}
-		if ( ! $lines ) {
-			return;
-		}
-		ksort( $lines );
-		echo '<div class="notice notice-info inline"><p>' . esc_html__( "Not covered: these items changed without going through WordPress's updater (their own updater, or files copied by hand), so no copy was kept:", 'performant-plugin-rollback' ) . '</p><ul>';
-		foreach ( $lines as $line ) {
-			echo '<li>' . esc_html( $line ) . '</li>';
-		}
-		echo '</ul></div>';
-	}
-
-	/**
 	 * The log table.
 	 *
 	 * @param list<array<string, mixed>>                                        $rows   Newest first.
@@ -218,6 +185,9 @@ final class RollbackScreen {
 				$seen[ $key ] = true;
 			}
 			$action = $latest ? $this->action_cell( $row, $status, $verifier ) : '';
+			if ( 'outside' === ( $row['event'] ?? '' ) ) {
+				$action = esc_html__( "Changed without WordPress's updater (FTP, a file manager, a deploy or the item's own updater), so no copy could be kept. The time is when Plugin Rollback noticed the change.", 'performant-plugin-rollback' );
+			}
 			echo '<tr><td>' . esc_html( (string) ( $row['name'] ?? $row['slug'] ) ) . '</td>'
 				. '<td>' . esc_html( 'theme' === $row['type'] ? __( 'Theme', 'performant-plugin-rollback' ) : __( 'Plugin', 'performant-plugin-rollback' ) ) . '</td>'
 				. '<td>' . esc_html( $row['from'] . ' → ' . $row['to'] ) . '</td>'
@@ -237,6 +207,9 @@ final class RollbackScreen {
 	private function how( array $row ): string {
 		if ( 'restore' === ( $row['event'] ?? '' ) ) {
 			return __( 'Restore', 'performant-plugin-rollback' );
+		}
+		if ( 'outside' === ( $row['event'] ?? '' ) ) {
+			return __( 'Changed outside an update', 'performant-plugin-rollback' );
 		}
 		return ! empty( $row['auto'] ) ? __( 'Automatic', 'performant-plugin-rollback' ) : __( 'Manual', 'performant-plugin-rollback' );
 	}

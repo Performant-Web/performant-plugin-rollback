@@ -224,6 +224,7 @@ final class Rest {
 			'code'    => (string) ( $row['code'] ?? '' ),
 			'reason'  => (string) ( $row['reason'] ?? '' ),
 			'restore' => $restore,
+			'source'  => 'outside' === ( $row['event'] ?? '' ) ? 'outside' : null,
 		);
 	}
 
