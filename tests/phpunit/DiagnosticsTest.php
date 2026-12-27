@@ -9,7 +9,10 @@ namespace Performant\PluginRollback\Tests;
 
 use Performant\PluginRollback\Copier;
 use Performant\PluginRollback\CopyStore;
+use Performant\PluginRollback\Admin\RollbackScreen;
 use Performant\PluginRollback\Diagnostics;
+use Performant\PluginRollback\FilesystemCheck;
+use Performant\PluginRollback\Tests\Lab\FailingFilesystem;
 use Performant\PluginRollback\UpdateLog;
 use Performant\PluginRollback\UpdateWatcher;
 use Performant\PluginRollback\Tests\Lab\Fixtures;
@@ -85,6 +88,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Items with a copy: 1', $text );
 		$this->assertMatchesRegularExpression( '/^Log 1: .*, update, plugin, ' . preg_quote( $basename, '/' ) . ', 1\.0, 1\.1, manual, kept/m', $text );
 		$this->assertStringContainsString( 'Problems: none', $text );
+		$this->assertSame( 0, $this->http );
 	}
 
 	public function test_only_the_newest_20_rows_by_id_are_listed() {
@@ -119,6 +123,47 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Copies: off', $text );
 		$this->assertMatchesRegularExpression( '/^Problem 1: not-direct: .*ftpext/m', $text );
+	}
+
+	public function test_an_unwritable_copy_folder_is_reported_without_its_name() {
+		$root = ( new CopyStore() )->root();
+		$lab  = ( new FailingFilesystem() )->install();
+		if ( is_dir( $root ) ) {
+			$lab->delete( $root, true ); // A fresh copy root, so ensure() has to make it.
+		}
+		$lab->fail_on( 'mkdir', 1 );
+		try {
+			$text = ( new Diagnostics() )->text();
+		} finally {
+			$lab->restore();
+		}
+
+		$this->assertStringContainsString( 'Copies: off', $text );
+		$this->assertStringContainsString( 'Problem 1: not-writable: The copy folder cannot be written.', $text );
+		$this->assertStringNotContainsString( basename( $root ), $text );
+	}
+
+	public function test_low_free_space_is_a_problem() {
+		$low  = new Diagnostics( null, new FilesystemCheck( null, fn() => 5 * MB_IN_BYTES ) );
+		$text = $low->text();
+		$this->assertStringContainsString( 'Free space: 5 MB', $text );
+		$this->assertMatchesRegularExpression( '/^Problem \d+: low-space: 5 MB free/m', $text );
+
+		$ok = ( new Diagnostics( null, new FilesystemCheck( null, fn() => 500 * MB_IN_BYTES ) ) )->text();
+		$this->assertStringContainsString( 'Problems: none', $ok );
+		$this->assertStringNotContainsString( 'low-space', $ok );
+	}
+
+	public function test_the_copy_script_loads_on_our_screen_only() {
+		$screen = new RollbackScreen();
+		wp_dequeue_script( 'clipboard' );
+		$screen->enqueue( 'index.php' );
+		$this->assertFalse( wp_script_is( 'clipboard', 'enqueued' ) );
+
+		$screen->enqueue( 'tools_page_' . RollbackScreen::SLUG );
+		$this->assertTrue( wp_script_is( 'clipboard', 'enqueued' ) );
+		$inline = implode( '', (array) wp_scripts()->get_data( 'clipboard', 'after' ) );
+		$this->assertStringContainsString( 'perfrollback-copy', $inline );
 	}
 
 	public function test_no_paths_folder_name_or_email() {

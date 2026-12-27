@@ -45,3 +45,6 @@ if ( version_compare( PHP_VERSION, '8.0', '>=' ) ) {
 
 delete_option( 'perfrollback_log' );
 delete_option( 'perfrollback_pending' );
+
+// The random key that names the copy folder (CopyStore::KEY_OPTION; SPEC §15.1).
+delete_option( 'perfrollback_store_key' );

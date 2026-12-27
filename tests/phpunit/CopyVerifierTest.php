@@ -119,6 +119,47 @@ class CopyVerifierTest extends WP_UnitTestCase {
 		$this->assertSame( '1.0', $result['version'] );
 	}
 
+	public function test_a_single_file_plugin_copy_of_the_version_before_the_update_is_ok() {
+		$basename = $this->plugin( 'perfrb-single.php', '1.0' );
+		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-single.php', '1.1' ) );
+		// The lab's upgrader does not leave a single-file plugin in place, so put the updated file back as the installed version.
+		$this->fixtures->install_plugin( 'perfrb-single.php', '1.1' );
+
+		$result = ( new CopyVerifier( $this->store, new UpdateLog() ) )->verify( 'plugin', $basename );
+
+		$this->assertSame(
+			array(
+				'ok'      => true,
+				'code'    => 'ok',
+				'reason'  => '',
+				'version' => '1.0',
+			),
+			$result
+		);
+	}
+
+	public function test_a_newer_update_whose_copy_was_not_kept_is_ignored() {
+		$basename = $this->plugin( 'perfrb-one', '1.0' );
+		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-one', '1.1' ) );
+		// A later update whose copy was not kept must not replace the version recorded for the kept copy.
+		( new UpdateLog() )->add(
+			array(
+				'event' => 'update',
+				'type'  => 'plugin',
+				'slug'  => $basename,
+				'from'  => '1.1',
+				'to'    => '1.2',
+				'copy'  => 'none',
+				'time'  => time(),
+			)
+		);
+
+		$result = ( new CopyVerifier( $this->store, new UpdateLog() ) )->verify( 'plugin', $basename );
+
+		$this->assertTrue( $result['ok'] );
+		$this->assertSame( '1.0', $result['version'] );
+	}
+
 	public function test_an_altered_copy_is_a_mismatch() {
 		$basename = $this->plugin( 'perfrb-one', '1.0' );
 		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-one', '1.1' ) );
@@ -181,13 +222,36 @@ class CopyVerifierTest extends WP_UnitTestCase {
 		$this->assertSame( 'mismatch', $result['code'] );
 	}
 
+	/**
+	 * Every path under the copy folder, with its size and checksum for files, so any write or delete shows.
+	 *
+	 * @return array<string, string|array{0: int, 1: string|false}>
+	 */
+	private function copy_folder_snapshot(): array {
+		$root     = $this->store->root();
+		$snapshot = array();
+		$entries  = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $root, \FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $entries as $entry ) {
+			$relative              = substr( $entry->getPathname(), strlen( $root ) );
+			$snapshot[ $relative ] = $entry->isDir() ? 'dir' : array( $entry->getSize(), md5_file( $entry->getPathname() ) );
+		}
+		ksort( $snapshot );
+		return $snapshot;
+	}
+
 	public function test_verifying_reads_only() {
 		$basename = $this->plugin( 'perfrb-one', '1.0' );
 		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-one', '1.1' ) );
-		$log_before = get_option( 'perfrollback_log' );
+		$log_before     = get_option( 'perfrollback_log' );
+		$pending_before = get_option( 'perfrollback_pending' );
+		$copy_before    = $this->copy_folder_snapshot();
+		$this->assertNotEmpty( $copy_before );
 
-		( new CopyVerifier( $this->store, new UpdateLog() ) )->verify( 'plugin', $basename );
+		$result = ( new CopyVerifier( $this->store, new UpdateLog() ) )->verify( 'plugin', $basename );
 
+		$this->assertTrue( $result['ok'] );
 		$this->assertSame( $log_before, get_option( 'perfrollback_log' ) );
+		$this->assertSame( $pending_before, get_option( 'perfrollback_pending' ) );
+		$this->assertSame( $copy_before, $this->copy_folder_snapshot() );
 	}
 }

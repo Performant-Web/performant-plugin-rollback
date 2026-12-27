@@ -12,6 +12,7 @@ use Performant\PluginRollback\Diagnostics;
 use Performant\PluginRollback\FilesystemCheck;
 use Performant\PluginRollback\Pruner;
 use Performant\PluginRollback\UpdateLog;
+use Performant\PluginRollback\Versions;
 
 /**
  * Server-rendered, no JavaScript and no assets. Restore links lead to the confirm page; nothing is changed here.
@@ -90,11 +91,14 @@ final class RollbackScreen {
 		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+		// Servers that ignore .htaccess (nginx) need this rule to keep copies unreadable by visitors (SPEC §15.1).
+		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to the server block so visitors cannot read the copies:', 'performant-plugin-rollback' ) . ' <code>' . esc_html( 'location ~ /wp-content/perfrollback-copies- { deny all; }' ) . '</code></p>';
 		$this->confirm->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p>';
 		} else {
+			$this->render_not_covered( $rows );
 			$this->render_table( $rows, $status );
 		}
 		echo '<p>' . esc_html__( 'Uninstalling this plugin removes all copies and the update log. Deactivating keeps them; restores are available while the plugin is active.', 'performant-plugin-rollback' ) . '</p>';
@@ -145,6 +149,42 @@ final class RollbackScreen {
 			return;
 		}
 		echo '<div class="notice notice-warning inline"><p>' . esc_html( $status['reason'] ) . '</p></div>';
+	}
+
+	/**
+	 * Items whose installed version differs from where their newest log row ended: they changed
+	 * outside WordPress's updater (SPEC §15.2). Read from the log and the item headers; no query.
+	 *
+	 * @param list<array<string, mixed>> $rows Log rows.
+	 */
+	private function render_not_covered( array $rows ): void {
+		$newest = array();
+		foreach ( $rows as $row ) {
+			$key = $row['type'] . "\0" . $row['slug'];
+			if ( ! isset( $newest[ $key ] ) || (int) $row['id'] > (int) $newest[ $key ]['id'] ) {
+				$newest[ $key ] = $row;
+			}
+		}
+		$lines = array();
+		foreach ( $newest as $row ) {
+			$installed = 'theme' === $row['type']
+				? Versions::theme( get_theme_root( (string) $row['slug'] ) . '/' . $row['slug'] )
+				: Versions::plugin( Versions::main_file( WP_PLUGIN_DIR . '/' . dirname( (string) $row['slug'] ), (string) $row['slug'] ) );
+			// '' means deleted or unreadable: skipped.
+			if ( '' !== $installed && $installed !== (string) $row['to'] ) {
+				$name           = (string) ( $row['name'] ?? $row['slug'] );
+				$lines[ $name ] = $name . ': ' . $row['to'] . ' → ' . $installed;
+			}
+		}
+		if ( ! $lines ) {
+			return;
+		}
+		ksort( $lines );
+		echo '<div class="notice notice-info inline"><p>' . esc_html__( "Not covered: these items changed without going through WordPress's updater (their own updater, or files copied by hand), so no copy was kept:", 'performant-plugin-rollback' ) . '</p><ul>';
+		foreach ( $lines as $line ) {
+			echo '<li>' . esc_html( $line ) . '</li>';
+		}
+		echo '</ul></div>';
 	}
 
 	/**

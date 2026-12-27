@@ -7,7 +7,7 @@
 | Slug | `performant-plugin-rollback` (free on WordPress.org: not confirmed, the plugin URL answered with a redirect to search when checked 2026-12-25; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | site-health-performance |
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-26 (v0.2 added) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-update-log.md` (figures of 2026-12-25) |
 | Prefix | `perfrollback_` (options, hooks); namespace `Performant\PluginRollback`; REST `performant-plugin-rollback/v1`; CLI `wp performant-rollback` |
@@ -99,6 +99,17 @@ All free, no Pro code in v0.1.
 
 **Not doing in v0.1, and why:** more than one copy per item (disk use); WordPress core and translation updates (not plugin or theme files); picking an older version from the directory (needs a download); database rollback (not possible safely); multisite; updates made by hand over FTP or file manager (our hooks never see them); email alerts; restore of several items at once.
 
+### v0.2
+
+Taken from the "Not doing in v0.1" list above: only what fits §6 Must never and needs no outside connection, no new dependency and no new personal data. All free. Nothing in v0.1 above changes.
+
+| Capability | In v0.2 |
+| --- | --- |
+| F8 **v0.2** Restore several items at once: pick items in the log, one database warning and one Confirm for all, each item restored on its own (§6.3 per item); also `restore a b --yes` in WP-CLI | yes |
+| F9 **v0.2** Changes made outside an update (FTP, file manager, a deploy): when our screen or `list` is opened, an item whose installed version differs from its newest log row's "to" version gets a log row marked "changed outside an update" (no copy, since none could be made) | yes |
+
+Still not doing after v0.2: the rest of the "Not doing in v0.1" list.
+
 ## 8. User flows and acceptance criteria
 
 1. **An update runs** (F1, F2, F3)
@@ -126,11 +137,28 @@ All free, no Pro code in v0.1.
    - [ ] On uninstall the copy folder and the log are removed, and the screen says so before then.
 7. **Not allowed**
    - [ ] Without `update_plugins` (for a plugin) or `update_themes` (for a theme) there is no restore button and REST answers 403.
+8. **Restore several items at once** (F8, **v0.2**)
+   - [ ] Given copies of A (plugin, 1.0, now 1.1), B (plugin, 2.0, now 2.1) and T (theme, 3.0, now 3.1), when an administrator ticks the three rows and clicks Restore selected, then one page lists the three items with the database warning once and a Confirm button; nothing changes until Confirm.
+   - [ ] When Confirm is clicked, then each folder holds its older version, each active state is unchanged, each copy is removed, and the log has one restore row per item.
+   - [ ] Given the swap fails for B (simulated), then A and T are still restored, B's 2.1 folder is intact with no temporary folder, and the result lists A and T as restored and B as failed with the step and reason.
+   - [ ] Given one ticked item has a refused copy (§8.3 rules: mismatch, missing main file, same version), then that item is refused with its reason and the others go ahead.
+   - [ ] Given the user lacks `update_themes` and ticks a theme, then nothing is restored and REST answers 403; a row without a copy or without the capability has no tick box.
+   - [ ] Given more than 20 items, or the same item twice, then the request is refused before anything changes.
+   - [ ] Given nothing ticked, then the Restore selected button is disabled.
+   - [ ] `wp performant-rollback restore a b --yes` restores both and exits 0; if any item is refused or fails it still tries the rest, prints each result and exits 1; without `--yes` it prints the warning once and exits 1.
+9. **Changes made outside an update** (F9, **v0.2**)
+   - [ ] Given A's newest log row says "to 1.1" and A's folder is replaced by hand with 1.3, when an administrator opens the screen, then a log row is added: A, plugin, 1.1 → 1.3, the time noticed, "changed outside an update", "no copy kept: change made outside an update", and it has no Restore button.
+   - [ ] Given the same screen is opened again, then no second row is added.
+   - [ ] Given an item with no log row at all, then nothing is added (there is no earlier version to compare; §15.2).
+   - [ ] Given an item that was deleted, then nothing is added and its earlier rows stay.
+   - [ ] Given a change that adds 250 rows in total, then the log still holds the newest 200 (§8.4).
+   - [ ] Given a user without `edit_others_posts`, then the screen is not available and nothing is written.
 
 ## 9. Design
 - **Components** (CORE C5, C7, C8 and `Lifecycle` excluded): `UpdateWatcher` (the two upgrader hooks; ignores our own folder), `Copier` (copies a folder through `WP_Filesystem`), `CopyStore` (where copies live, the access guard, one per item), `FilesystemCheck` (method, free space, `DISALLOW_FILE_MODS`), `CopyVerifier` (version and main file match the log), `Restorer` (temp folder, swap, put back on failure), `UpdateLog` (the capped list), `Pruner` (removes an older copy, and copies of deleted items), `Versions` (reads an item's version from its header), `Rest`, `Cli`, `Admin\RollbackScreen`, `Admin\ConfirmRestore`, `Diagnostics` (CORE C8, here until the shared core is extracted).
+- **v0.2 components** (added to the list above): `BulkRestorer` (**v0.2**; runs `CopyVerifier` and `Restorer` for each ticked item in turn, never stops at a failure, returns one result per item), `Admin\ConfirmBulkRestore` (**v0.2**; the one warning page listing the items), `ChangeDetector` (**v0.2**; compares each installed item's version, read by `Versions`, with its newest log row's "to" and asks `UpdateLog` for a row when they differ).
 - **When it runs:** `upgrader_pre_install` (filter, returns its input unchanged, makes the copy), `upgrader_process_complete` (records the "to" version and finishes the log row), `deleted_plugin` and `deleted_theme` (prune). Nothing else runs outside our screen, REST and CLI.
-- **Copies** live in one folder under `wp-content` outside `plugins`, `themes` and `uploads`, each item in its own subfolder, with an `index.php` and a deny rule for web servers that read `.htaccess` (the exact folder is §15.1). A pending copy is recorded at `upgrader_pre_install`; if the update fails and `upgrader_process_complete` never fires, the copy is discarded the next time its version equals the installed one.
+- **Copies** live in one folder under `wp-content` outside `plugins`, `themes` and `uploads`, each item in its own subfolder, named `perfrollback-copies-<16 random letters and digits>` (the key is option `perfrollback_store_key`, not autoloaded, made on first use and kept, removed on uninstall), with an `index.php` and a deny rule for web servers that read `.htaccess`. On nginx the readme and the screen give the rule `location ~ /wp-content/perfrollback-copies- { deny all; }` for the owner to add (§15.1). A pending copy is recorded at `upgrader_pre_install`; if the update fails and `upgrader_process_complete` never fires, the copy is discarded the next time its version equals the installed one.
 
 | Setting / stored data | Where stored | Default | Removed on uninstall? |
 | --- | --- | --- | --- |
@@ -138,7 +166,9 @@ All free, no Pro code in v0.1.
 | Update log (newest 200 rows) | option `perfrollback_log`, not autoloaded | empty | yes |
 | Pending copy records | option `perfrollback_pending`, not autoloaded | empty | yes |
 
-- **Hooks and REST:** `POST /restore` (`type`, `slug`, `confirm`: true required) and `GET /log`; `update_plugins` or `update_themes` by type, REST nonce. Action `perfrollback_restored( $type, $slug, $from, $to )`; filter `perfrollback_skip_item( $skip, $type, $slug )` to leave an item out of copying.
+- **Hooks and REST:** `POST /restore` (`type`, `slug`, `confirm`: true required) and `GET /log`; `update_plugins` or `update_themes` by type, REST nonce. `GET /log` needs `edit_others_posts` and answers `{ status, rows }`, the newest 200 rows by id, each item's newest update row with `restore` (`{ code, reason }`, or `null` without the type's capability). `POST /restore` answers 400 `perfrollback_confirm_required` without the confirm, 404 `perfrollback_not_installed` for a slug that is not installed, 409 `perfrollback_<code>` for a refusal, 500 `perfrollback_restore_failed` (with the `step`) for a failed step, and 200 `{ restored, type, slug, from, to }`. With `DISALLOW_FILE_MODS` core gives the update capabilities to nobody; a user whose role holds them gets the 409 that says why, not a 403. Action `perfrollback_restored( $type, $slug, $from, $to )`; filter `perfrollback_skip_item( $skip, $type, $slug )` to leave an item out of copying.
+- **v0.2 REST** (**v0.2**): `POST /restore-many` (`items`: a list of `{ type, slug }`, 1 to 20, no repeats; `confirm`: true required). It answers 400 `perfrollback_confirm_required` without the confirm, 400 `perfrollback_bad_items` for an empty, repeated or longer than 20 list, 403 if the user lacks the capability for any item's type, 404 `perfrollback_not_installed` if any slug is not installed (in all three cases nothing is changed), and otherwise 200 `{ results }` with, per item in the order sent, `{ type, slug, restored: true, from, to }` or `{ type, slug, restored: false, code, step?, reason }`. Each item is restored on its own: a refusal or failure of one does not undo or stop the others. The action `perfrollback_restored` fires once per restored item. `GET /log` rows may carry source `outside`; their `restore` is `null`.
+- **v0.2 admin UI** (**v0.2**): a tick box on each row that has a copy and that the user may restore, and a Restore selected button below the table (disabled with nothing ticked). The confirm page (`Admin\ConfirmBulkRestore`) lists each item with its from and to versions, shows the database warning once and has Confirm and Cancel. States added: nothing selected, confirm several, restoring several (progress by item), done with partial result (each item restored, refused or failed with its reason), and, for F9, a row marked "changed outside an update" with an explanation in its row. Opening the screen is the only time F9 writes, and only when a difference is found.
 - **Admin UI:** Tools → Plugin Rollback (one submenu). Top line: whether copies are being kept (or why not). Table of the log with a Restore button on rows that have a copy. States: empty, loading, restore confirm, restoring, restored, failed (with the reason), read-only.
 
 | Component (path) | Flows (§8) | Roles |
@@ -151,6 +181,8 @@ All free, no Pro code in v0.1.
 | `Rest` | 3, 4, 7 | administrator, editor |
 | `Cli` | 5 | shell |
 | `Diagnostics` | F7 | administrator |
+| `BulkRestorer`, `Admin\ConfirmBulkRestore` (**v0.2**) | 8 | administrator |
+| `ChangeDetector` (**v0.2**) | 9 | administrator, editor (reading the screen) |
 
 ## 10. Performance budget
 
@@ -160,6 +192,9 @@ All free, no Pro code in v0.1.
 | An update (the request that makes a copy) | at most 2 queries of our own and no outside request; copy time grows with folder size: recorded for a 50 MB fixture, not gated | PHPUnit; nightly measurement |
 | Our admin screen | at most 5 queries of our own | PHPUnit |
 | Background work | none | — |
+| Restore several items (**v0.2**) | at most 2 queries of our own per item restored, and no outside request | PHPUnit |
+| Our admin screen with a change found (**v0.2**) | still at most 5 queries of our own: the log is read once and written once for all changes found | PHPUnit |
+| Front-end page (**v0.2**) | unchanged: `BulkRestorer` and `ChangeDetector` are never loaded outside our screen, REST and CLI | PR gate (QUALITY.md §5) |
 
 ## 11. Compatibility
 - WordPress oldest-supported, most common and newest; PHP 8.0 and newest.
@@ -183,21 +218,32 @@ All free, no Pro code in v0.1.
 | §6.9 | the front-end query budget in `bin/check` | +0 |
 | Flow 5 | `tests/phpunit/CliTest.php` | Output and exit codes as in §8 |
 | Flow 7, P2 | `tests/phpunit/PermissionsTest.php` | 403 without the capability; multisite activation refused |
+| Flow 8 (**v0.2**), §6.2, §6.3 | `tests/phpunit/BulkRestorerTest.php` | Each ticked item restored on its own; one simulated failing step or refusal leaves that item's folder and no temporary folder and does not stop the others; over 20 or repeated items refused before any change; one result per item in order |
+| Flow 8 (**v0.2**) | `tests/e2e/restore-several.spec.ts` | The warning shows once for the selection; after Confirm every ticked item shows its older version; a failed item is named |
+| Flow 8 (**v0.2**), flow 5 | `tests/phpunit/CliBulkTest.php` | `restore a b --yes` exits 0; one refusal exits 1 after trying the rest; no `--yes` prints the warning once and exits 1 |
+| Flow 8 (**v0.2**), flow 7 | `tests/phpunit/PermissionsBulkTest.php` | 403 and no change if any item lacks its capability; 400 without confirm; 404 for an unknown slug with nothing changed |
+| Flow 9 (**v0.2**) | `tests/phpunit/ChangeDetectorTest.php` | A hand-changed version adds one row once; no row for an item without log rows, a deleted item or an unchanged item; the 200-row cap holds; the row has no restore; nothing runs without `edit_others_posts` |
+| Flow 9 (**v0.2**), §6.1, §6.9 | `tests/phpunit/NoOutsideRequestTest.php` (extended) and the front-end query budget in `bin/check` | No outside request during bulk restore or detection; +0 on the front end |
 
 Edge cases to test: a very large theme; a plugin that is a single file (no folder); a theme that is the active parent of a child theme; a plugin with an uppercase or unusual folder name; two updates of the same item in one request; low free disk space; a restore while the site is serving requests; `DISALLOW_FILE_MODS`.
+
+Edge cases to test, **v0.2**: ticking a theme and its child theme together; ticking the same item in two browser tabs; an item deleted between the confirm page and Confirm; a version changed by hand to an older one; a plugin whose header cannot be read after a hand change.
 
 ## 13. Privacy, security and outside connections
 - **Outside connections: none.** Never telemetry.
 - Personal data: none stored. The log records no user, only automatic or manual.
+- **v0.2:** nothing new is stored: F8 and F9 add log rows only (source `outside` for F9), still with no user, and no new option. F9 reads only the version headers of installed items, and only on our screen.
 - Restore needs the capability for the type and the REST nonce, plus the explicit confirm (§6.2). Item slugs are validated against installed plugins and themes before any path is built, and every path is checked to stay inside the plugins, themes or copy folder (no `..`). Output is escaped.
 
 ## 14. Install, upgrade, deactivate, uninstall
-Activation creates nothing but the empty copy folder (and refuses on multisite). Deactivation stops copying and logging; copies and the log stay, restore is available only while active. Uninstall removes the copy folder and the log (the screen says so). Upgrade path: none yet (first release).
+Activation creates nothing but the empty copy folder (and refuses on multisite). Deactivation stops copying and logging; copies and the log stay, restore is available only while active. Uninstall removes the copy folder, the log and `perfrollback_store_key`. Upgrade path: none yet (first release).
 
 ## 15. Open questions
-1. Where the copy folder lives and how its access guard works on nginx, which ignores `.htaccess` (a location outside the web root is not always possible). The developer, in the first issue; the answer must meet §6.6 or the folder is not created.
-2. Whether premium plugins that ship their own updater all pass through `upgrader_pre_install`. The developer tests two such updaters; an item that doesn't is listed on the screen as "not covered".
+1. Answered by Mike (issue #9): the copy folder is `wp-content/perfrollback-copies-<random key>`, with the key in `perfrollback_store_key`; on nginx the owner adds the deny rule from the readme (copies are still kept). Options not taken: zip archives, or no copies on nginx.
+2. Premium updaters, answered by the lab (`tests/phpunit/PremiumUpdaterTest.php`, with the two patterns simulated in `tests/phpunit/Lab/PremiumUpdaters.php`; no premium code is downloaded). An updater that adds its package to the `update_plugins` transient (EDD Software Licensing style) is installed by core's `Plugin_Upgrader`, so it passes through `upgrader_pre_install`: covered, with a copy and a log row. An updater that unzips over the plugin's folder with `unzip_file()` / `copy_dir()` does not: no copy, no row. The screen lists such items as "not covered" when the installed version differs from the `to` of the item's newest log row (items never logged can't be detected).
 3. How many "update broke my site" threads exist in the forums: not counted. The lead.
+4. **v0.2:** the time on an F9 row is when the change was noticed, not when it was made. Is that clear enough on the screen, or should the row say "noticed"? To settle while building F9.
+5. **v0.2:** in F8, should the confirm page offer a "restore all that have a copy" shortcut? Left out of v0.2 to keep one deliberate tick per item; ask the first users.
 
 ## 16. Sources
 - Installs, ratings, dates: https://api.wordpress.org/plugins/info/1.2/ (`query_plugins`, searches "plugin rollback", "update history", "downgrade plugin"), 2026-12-25.

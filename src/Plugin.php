@@ -46,6 +46,14 @@ final class Plugin {
 			( new Diagnostics() )->hook();
 		}
 
+		// The routes register only on REST requests; the add_action() itself costs no query or read (SPEC §6.9).
+		add_action(
+			'rest_api_init',
+			static function () {
+				( new Rest() )->register();
+			}
+		);
+
 		// Plugins can be deleted over REST, where is_admin() is false. add_action() costs no query or read (SPEC §6.9).
 		add_action(
 			'deleted_plugin',
