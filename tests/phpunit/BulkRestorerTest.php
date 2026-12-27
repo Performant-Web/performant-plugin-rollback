@@ -193,6 +193,42 @@ class BulkRestorerTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $this->log_rows( 'restore' ) );
 	}
 
+	public function test_a_theme_and_its_child_ticked_together_each_restore_on_their_own() {
+		$child = self::THEME . '-child';
+		$this->fixtures->install_theme( self::THEME, '1.0' );
+		$this->fixtures->install_theme( $child, '2.0' );
+		$this->items[] = array( 'theme', self::THEME );
+		$this->items[] = array( 'theme', $child );
+		Updates::theme( self::THEME, $this->fixtures->theme_zip( self::THEME, '1.1' ) );
+		Updates::theme( $child, $this->fixtures->theme_zip( $child, '2.1' ) );
+		switch_theme( $child );
+
+		$result = ( new BulkRestorer( new Restorer( $this->store ) ) )->restore(
+			array(
+				array(
+					'type' => 'theme',
+					'slug' => $child,
+				),
+				array(
+					'type' => 'theme',
+					'slug' => self::THEME,
+				),
+			)
+		);
+
+		$this->assertCount( 2, $result['results'] );
+		$this->assertSame( $child, $result['results'][0]['slug'] );
+		$this->assertSame( self::THEME, $result['results'][1]['slug'] );
+		$this->assertTrue( $result['results'][0]['restored'], $result['results'][0]['reason'] ?? '' );
+		$this->assertTrue( $result['results'][1]['restored'], $result['results'][1]['reason'] ?? '' );
+		$this->assertStringContainsString( 'Version: 2.0', $this->read( get_theme_root() . '/' . $child . '/style.css' ) );
+		$this->assertStringContainsString( 'Version: 1.0', $this->read( get_theme_root() . '/' . self::THEME . '/style.css' ) );
+		$this->assertSame( $child, get_option( 'stylesheet' ) );
+		$this->assertSame( self::THEME, get_option( 'template' ) );
+		$this->assertSame( 2, $this->log_rows( 'restore' ) );
+		$this->fixtures->remove_theme( $child );
+	}
+
 	public function test_a_failing_rename_does_not_stop_the_others() {
 		list( , $b, $items ) = $this->three();
 		// A's restore uses move calls 1 and 2; B's rename is call 3.
