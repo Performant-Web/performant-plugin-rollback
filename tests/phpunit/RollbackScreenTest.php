@@ -102,6 +102,31 @@ class RollbackScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'slug=' . rawurlencode( $basename ), $html );
 	}
 
+	public function test_only_rows_with_a_restore_link_have_a_tick_box() {
+		$basename = $this->update_plugin( 'perfrb-one', '1.0', '1.1' );
+		$this->fixtures->install_plugin( 'perfrb-two', '2.0' );
+		( new UpdateLog() )->add( $this->row( 'perfrb-x/perfrb-x.php', '1.0', 1, '1.0' ) ); // Nothing to restore.
+		( new UpdateLog() )->add( $this->row( 'perfrb-y/perfrb-y.php', '1.0', 2, '1.1' ) ); // No copy.
+		( new UpdateLog() )->add(
+			array_merge(
+				$this->row( 'perfrb-two/perfrb-two.php', '2.0', 3, '2.1' ),
+				array( 'event' => 'outside' )
+			)
+		);
+		$html = $this->render();
+
+		$this->assertSame( 1, substr_count( $html, 'name="items[]"' ) );
+		$this->assertStringContainsString( 'value="plugin|' . $basename . '"', $html );
+		$this->assertStringContainsString( 'aria-label="Select perfrb-one"', $html );
+		$this->assertStringContainsString( 'name="action" value="confirm-many"', $html );
+		$this->assertMatchesRegularExpression( '/<button type="submit" class="button" id="perfrollback-restore-selected" disabled="disabled">Restore selected<\/button>/', $html );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'name="items[]"', $html );
+		$this->assertStringNotContainsString( 'Restore selected', $html );
+	}
+
 	public function test_only_the_newest_row_of_an_item_has_the_link() {
 		$basename = $this->update_plugin( 'perfrb-one', '1.0', '1.1' );
 		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-one', '1.2' ) );
