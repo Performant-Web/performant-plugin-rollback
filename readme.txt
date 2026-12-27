@@ -26,13 +26,16 @@ What it does not do:
 * It does not work on multisite.
 * It keeps no copy of updates made over FTP, a file manager or a deploy (they are logged when you open the screen).
 * It does not send email alerts.
-* It does not restore several items at once.
 
 == Frequently Asked Questions ==
 
 = Can I use WP-CLI? =
 
 Yes. `wp performant-rollback list [--format=<table|csv|json>]` prints each item that has a copy, and exits 0 (also when there are none). `wp performant-rollback restore <slug> [--type=<plugin|theme>] --yes` restores an item and exits 0. Without `--yes` it prints the warning that database changes are not undone and exits 1, changing nothing. A refusal, an unknown name, or a name shared by a plugin and a theme (add `--type`) exits 1 with the reason.
+
+= Can I restore several plugins at once? =
+
+Yes. On Tools → Plugin Rollback tick the rows you want and press Restore selected. One page lists the items and shows the warning that database changes are not undone once; Confirm restores each item on its own, so one that cannot be restored is named with its reason and the others still go ahead. Up to 20 items at a time.
 
 = Does it work with premium plugins? =
 
@@ -90,6 +93,7 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 == Changelog ==
 
 = Unreleased =
+* Tick several rows and press Restore selected to restore them with one warning and one Confirm; each item gets its own result.
 * Changes made outside an update (FTP, a deploy) are logged when you open the screen.
 
 = 0.1.0 =

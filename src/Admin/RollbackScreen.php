@@ -34,12 +34,21 @@ final class RollbackScreen {
 	private ConfirmRestore $confirm;
 
 	/**
+	 * The confirm page for several items and its POST handler.
+	 *
+	 * @var ConfirmBulkRestore
+	 */
+	private ConfirmBulkRestore $confirm_many;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param ConfirmRestore|null $confirm Confirm page; the default when null.
+	 * @param ConfirmRestore|null     $confirm      Confirm page; the default when null.
+	 * @param ConfirmBulkRestore|null $confirm_many Confirm page for several items; the default when null.
 	 */
-	public function __construct( ?ConfirmRestore $confirm = null ) {
-		$this->confirm = $confirm ?? new ConfirmRestore();
+	public function __construct( ?ConfirmRestore $confirm = null, ?ConfirmBulkRestore $confirm_many = null ) {
+		$this->confirm      = $confirm ?? new ConfirmRestore();
+		$this->confirm_many = $confirm_many ?? new ConfirmBulkRestore();
 	}
 
 	/**
@@ -71,9 +80,10 @@ final class RollbackScreen {
 	 */
 	public function on_load(): void {
 		$this->confirm->handle_post();
+		$this->confirm_many->handle_post();
 		( new Pruner() )->discard_stale();
 		// F9 writes only here: for those who may see the screen, and not on the confirm page (SPEC §9 v0.2).
-		if ( current_user_can( self::CAPABILITY ) && ! ConfirmRestore::requested() ) {
+		if ( current_user_can( self::CAPABILITY ) && ! ConfirmRestore::requested() && ! ConfirmBulkRestore::requested() ) {
 			( new ChangeDetector() )->detect();
 		}
 	}
@@ -91,6 +101,12 @@ final class RollbackScreen {
 			echo '</div>';
 			return;
 		}
+		if ( ConfirmBulkRestore::requested() ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+			$this->confirm_many->render();
+			echo '</div>';
+			return;
+		}
 		$status = ( new FilesystemCheck() )->status();
 		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
 
@@ -98,6 +114,7 @@ final class RollbackScreen {
 		// Servers that ignore .htaccess (nginx) need this rule to keep copies unreadable by visitors (SPEC §15.1).
 		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to the server block so visitors cannot read the copies:', 'performant-plugin-rollback' ) . ' <code>' . esc_html( 'location ~ /wp-content/perfrollback-copies- { deny all; }' ) . '</code></p>';
 		$this->confirm->render_notice();
+		$this->confirm_many->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p>';
@@ -115,10 +132,15 @@ final class RollbackScreen {
 	 * @param string $hook_suffix Current admin page.
 	 */
 	public function enqueue( $hook_suffix ): void {
-		if ( 'tools_page_' . self::SLUG !== $hook_suffix || ConfirmRestore::requested() || ! current_user_can( 'update_plugins' ) ) {
+		if ( 'tools_page_' . self::SLUG !== $hook_suffix || ConfirmRestore::requested() || ConfirmBulkRestore::requested() || ! current_user_can( 'update_plugins' ) ) {
 			return;
 		}
 		wp_enqueue_script( 'clipboard' );
+		// Restore selected stays disabled until a box is ticked; without JavaScript each row's Restore link still works.
+		wp_add_inline_script(
+			'clipboard',
+			"document.addEventListener('DOMContentLoaded',function(){var f=document.getElementById('perfrollback-log-form');if(!f){return;}var b=document.getElementById('perfrollback-restore-selected');var s=function(){b.disabled=!f.querySelector('input[name=\"items[]\"]:checked');};f.addEventListener('change',s);s();});"
+		);
 		wp_add_inline_script(
 			'clipboard',
 			"document.addEventListener('DOMContentLoaded',function(){var b=document.getElementById('perfrollback-copy');if(!b||typeof ClipboardJS==='undefined'){return;}new ClipboardJS(b).on('success',function(){document.getElementById('perfrollback-copied').textContent=" . wp_json_encode( __( 'Copied.', 'performant-plugin-rollback' ) ) . ';});});'
@@ -165,7 +187,9 @@ final class RollbackScreen {
 		$seen     = array();
 		$format   = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
 
-		echo '<table class="widefat striped"><thead><tr>';
+		echo '<form method="get" action="' . esc_url( admin_url( 'tools.php' ) ) . '" id="perfrollback-log-form">'
+			. '<input type="hidden" name="page" value="' . esc_attr( self::SLUG ) . '" /><input type="hidden" name="action" value="confirm-many" />';
+		echo '<table class="widefat striped"><thead><tr><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Select', 'performant-plugin-rollback' ) . '</span></th>';
 		foreach ( array( __( 'Item', 'performant-plugin-rollback' ), __( 'Type', 'performant-plugin-rollback' ), __( 'Version', 'performant-plugin-rollback' ), __( 'When', 'performant-plugin-rollback' ), __( 'How', 'performant-plugin-rollback' ), __( 'Copy', 'performant-plugin-rollback' ), __( 'Action', 'performant-plugin-rollback' ) ) as $label ) {
 			echo '<th scope="col">' . esc_html( $label ) . '</th>';
 		}
@@ -178,6 +202,7 @@ final class RollbackScreen {
 				$newest[ $key ] = max( $newest[ $key ] ?? 0, (int) $row['id'] );
 			}
 		}
+		$ticks = 0;
 		foreach ( $rows as $row ) {
 			$key    = $row['type'] . "\0" . $row['slug'];
 			$latest = 'update' === ( $row['event'] ?? '' ) && (int) $row['id'] === $newest[ $key ] && empty( $seen[ $key ] );
@@ -188,15 +213,32 @@ final class RollbackScreen {
 			if ( 'outside' === ( $row['event'] ?? '' ) ) {
 				$action = esc_html__( "Changed without WordPress's updater (FTP, a file manager, a deploy or the item's own updater), so no copy could be kept. The time is when Plugin Rollback noticed the change.", 'performant-plugin-rollback' );
 			}
-			echo '<tr><td>' . esc_html( (string) ( $row['name'] ?? $row['slug'] ) ) . '</td>'
+			$tick   = false !== strpos( $action, 'action=confirm' ) ? $this->tick_box( $row ) : '';
+			$ticks += '' === $tick ? 0 : 1;
+			echo '<tr><td>' . $tick . '</td><td>' . esc_html( (string) ( $row['name'] ?? $row['slug'] ) ) . '</td>' // phpcs:ignore WordPress.Security.EscapeOutput -- $tick is built and escaped by tick_box().
 				. '<td>' . esc_html( 'theme' === $row['type'] ? __( 'Theme', 'performant-plugin-rollback' ) : __( 'Plugin', 'performant-plugin-rollback' ) ) . '</td>'
 				. '<td>' . esc_html( $row['from'] . ' → ' . $row['to'] ) . '</td>'
 				. '<td>' . esc_html( (string) wp_date( $format, (int) $row['time'] ) ) . '</td>'
 				. '<td>' . esc_html( $this->how( $row ) ) . '</td>'
 				. '<td>' . esc_html( $this->copy_text( $row ) ) . '</td>'
-				. '<td>' . $action . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- Built by action_cell(), escaped there.
+				. '<td>' . $action . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $tick and $action are built and escaped by tick_box() and action_cell().
 		}
 		echo '</tbody></table>';
+		if ( $ticks > 0 ) {
+			echo '<p><button type="submit" class="button" id="perfrollback-restore-selected" disabled="disabled">' . esc_html__( 'Restore selected', 'performant-plugin-rollback' ) . '</button></p>';
+		}
+		echo '</form>';
+	}
+
+	/**
+	 * The tick box of a row that has a Restore link, as escaped HTML.
+	 *
+	 * @param array<string, mixed> $row Log row.
+	 */
+	private function tick_box( array $row ): string {
+		/* translators: %s: item name. */
+		$label = sprintf( __( 'Select %s', 'performant-plugin-rollback' ), (string) ( $row['name'] ?? $row['slug'] ) );
+		return '<input type="checkbox" name="items[]" value="' . esc_attr( $row['type'] . '|' . $row['slug'] ) . '" aria-label="' . esc_attr( $label ) . '" />';
 	}
 
 	/**
