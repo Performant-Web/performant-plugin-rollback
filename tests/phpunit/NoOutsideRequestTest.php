@@ -47,16 +47,55 @@ class NoOutsideRequestTest extends WP_UnitTestCase {
 	}
 
 	public function test_change_detection_makes_no_http_request() {
-		$reached = false;
-		add_filter(
-			'pre_http_request',
-			static function () use ( &$reached ) {
-				$reached = true;
-				return new \WP_Error( 'blocked', 'No outside request is allowed.' );
-			}
+		$fixtures = new Fixtures();
+		delete_option( 'perfrollback_log' );
+		add_filter( 'filesystem_method', fn() => 'direct' ); // As root, WordPress would pick FTP.
+		$basename = $fixtures->install_plugin( 'perfrb-one', '1.1' );
+		// A logged update to 1.0 while 1.1 is installed, so detect() has a change to act on.
+		( new UpdateLog() )->add(
+			array(
+				'time'   => time() - 100,
+				'event'  => 'update',
+				'type'   => 'plugin',
+				'slug'   => $basename,
+				'name'   => 'perfrb-one',
+				'from'   => '0.9',
+				'to'     => '1.0',
+				'auto'   => false,
+				'copy'   => 'none',
+				'code'   => 'no-copy',
+				'reason' => 'x',
+			)
 		);
-		( new ChangeDetector() )->detect();
+		$reached = false;
+		$block   = static function () use ( &$reached ) {
+			$reached = true;
+			return new \WP_Error( 'blocked', 'No outside request is allowed.' );
+		};
+		add_filter( 'pre_http_request', $block );
+
+		$added = ( new ChangeDetector() )->detect();
+
+		remove_filter( 'pre_http_request', $block );
+		$this->remove_plugin( 'perfrb-one' );
+		delete_option( 'perfrollback_log' );
+		$fixtures->cleanup();
+		$this->assertSame( 1, $added, 'detect() must see the change, or this test proves nothing.' );
 		$this->assertFalse( $reached, 'detect() made an HTTP request.' );
+	}
+
+	/**
+	 * Remove a plugin folder that a fixture wrote.
+	 *
+	 * @param string $folder Folder name under the plugins folder.
+	 */
+	private function remove_plugin( string $folder ): void {
+		$path = WP_PLUGIN_DIR . '/' . $folder;
+		foreach ( (array) glob( $path . '/*' ) as $file ) {
+			wp_delete_file( $file );
+		}
+		rmdir( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test cleanup.
+		wp_clean_plugins_cache();
 	}
 
 	public function test_bulk_restore_makes_no_http_request() {
