@@ -1,6 +1,6 @@
 <?php
 /**
- * The REST routes: GET /log and POST /restore (SPEC §9 Rest, §6.2, §13, flows 3, 4 and 7).
+ * The REST routes: GET /log and POST /restore and POST /restore-many (SPEC §9 Rest, §6.2, §13, flows 3, 4 and 7).
  *
  * @package Performant\PluginRollback
  */
@@ -62,6 +62,26 @@ final class Rest {
 				),
 			)
 		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/restore-many',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'restore_many' ),
+				'permission_callback' => array( $this, 'can_restore_many' ),
+				'args'                => array(
+					// No count, uniqueness or item schema: BulkRestorer::check() answers those as perfrollback_bad_items.
+					'items'   => array(
+						'type'     => 'array',
+						'required' => true,
+					),
+					'confirm' => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -115,6 +135,65 @@ final class Rest {
 			__( 'Sorry, you are not allowed to restore this item.', 'performant-plugin-rollback' ),
 			array( 'status' => rest_authorization_required_code() )
 		);
+	}
+
+	/**
+	 * Permission for POST /restore-many: the capability for every item's type (SPEC §9 v0.2).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return true|WP_Error
+	 */
+	public function can_restore_many( WP_REST_Request $request ) {
+		$items = $request->get_param( 'items' );
+		$types = array();
+		foreach ( is_array( $items ) ? $items : array() as $item ) {
+			if ( is_array( $item ) && isset( $item['type'] ) && in_array( $item['type'], array( 'plugin', 'theme' ), true ) ) {
+				$types[ $item['type'] ] = true;
+			}
+		}
+		// Nothing typed to check (the list is refused later): any update capability will do.
+		$allowed = $types ? true : ( self::user_can_update( 'plugin' ) || self::user_can_update( 'theme' ) );
+		foreach ( array_keys( $types ) as $type ) {
+			$allowed = $allowed && self::user_can_update( $type );
+		}
+		if ( $allowed ) {
+			return true;
+		}
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'Sorry, you are not allowed to restore these items.', 'performant-plugin-rollback' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	/**
+	 * Restore several items after one explicit confirm, a result per item (SPEC §9 v0.2, flow 8).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function restore_many( WP_REST_Request $request ) {
+		if ( true !== $request->get_param( 'confirm' ) ) {
+			return new WP_Error(
+				'perfrollback_confirm_required',
+				__( 'Confirm the restore: database changes made by the newer version are not undone.', 'performant-plugin-rollback' ),
+				array( 'status' => 400 )
+			);
+		}
+		$result = ( new BulkRestorer() )->restore( $request->get_param( 'items' ) );
+		if ( ! $result['ok'] ) {
+			$bad = 'bad-items' === $result['code'];
+			return new WP_Error( $bad ? 'perfrollback_bad_items' : 'perfrollback_not_installed', $result['reason'], array( 'status' => $bad ? 400 : 404 ) );
+		}
+		$results = array();
+		foreach ( $result['results'] as $one ) {
+			if ( isset( $one['code'] ) ) {
+				// A failed step is `perfrollback_restore_failed` as in v0.1's 500; refusals keep their code.
+				$one['code'] = 'perfrollback_' . ( 'restore-failed' === $one['code'] ? 'restore_failed' : $one['code'] );
+			}
+			$results[] = $one;
+		}
+		return new WP_REST_Response( array( 'results' => $results ), 200 );
 	}
 
 	/**

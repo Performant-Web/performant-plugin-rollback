@@ -11,6 +11,7 @@ use Performant\PluginRollback\Copier;
 use Performant\PluginRollback\CopyStore;
 use Performant\PluginRollback\UpdateLog;
 use Performant\PluginRollback\UpdateWatcher;
+use Performant\PluginRollback\Tests\Lab\FailingFilesystem;
 use Performant\PluginRollback\Tests\Lab\Fixtures;
 use Performant\PluginRollback\Tests\Lab\Updates;
 use WP_REST_Request;
@@ -182,6 +183,67 @@ class RestTest extends WP_UnitTestCase {
 		$row['time'] = $time;
 		$row['slug'] = $slug;
 		return $row;
+	}
+
+	public function test_restore_many_is_registered() {
+		$this->assertArrayHasKey( self::NS . '/restore-many', rest_get_server()->get_routes() );
+	}
+
+	/**
+	 * POST /restore-many, confirmed, for these plugin basenames.
+	 *
+	 * @param string[] $slugs Plugin basenames.
+	 */
+	private function post_many( array $slugs ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', self::NS . '/restore-many' );
+		$request->set_body_params(
+			array(
+				'items'   => array_map(
+					static fn( $slug ) => array(
+						'type' => 'plugin',
+						'slug' => $slug,
+					),
+					$slugs
+				),
+				'confirm' => true,
+			)
+		);
+		return rest_do_request( $request );
+	}
+
+	public function test_restore_many_answers_a_result_per_item_in_order() {
+		$b = $this->fixtures->install_plugin( 'perfrb-two', '2.0' );
+		Updates::plugin( $b, $this->fixtures->plugin_zip( 'perfrb-two', '2.1' ) );
+		$main = $this->store->path( 'plugin', $b ) . '/perfrb-two.php';
+		file_put_contents( $main, str_replace( 'Version: 2.0', 'Version: 2.0.1', (string) file_get_contents( $main ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test edit of a copy.
+
+		$response = $this->post_many( array( $this->basename, $b ) );
+		$results  = $response->get_data()['results'];
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $this->basename, $results[0]['slug'] );
+		$this->assertTrue( $results[0]['restored'] );
+		$this->assertSame( '1.1', $results[0]['from'] );
+		$this->assertSame( '1.0', $results[0]['to'] );
+		$this->assertSame( $b, $results[1]['slug'] );
+		$this->assertFalse( $results[1]['restored'] );
+		$this->assertSame( 'perfrollback_mismatch', $results[1]['code'] );
+		$this->assertSame( '1.0', $this->version() );
+		$this->store->remove( 'plugin', $b );
+	}
+
+	public function test_restore_many_reports_a_failed_step() {
+		$fs = ( new FailingFilesystem() )->fail_on( 'move', 1 )->install();
+
+		$response = $this->post_many( array( $this->basename ) );
+		$fs->restore();
+		$result = $response->get_data()['results'][0];
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( $result['restored'] );
+		$this->assertSame( 'perfrollback_restore_failed', $result['code'] );
+		$this->assertNotSame( '', $result['step'] );
+		$this->assertSame( '1.1', $this->version() );
 	}
 
 	public function test_both_routes_are_registered() {

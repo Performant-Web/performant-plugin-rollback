@@ -97,7 +97,7 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 * WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
 * Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.
 * Uninstall removes the copies and the log; the screen says so beforehand.
-* REST: `GET /log` and `POST /restore` under `performant-plugin-rollback/v1`, with the capability for the type, the REST nonce and an explicit confirm.
+* REST: `GET /log`, `POST /restore` and `POST /restore-many` (1 to 20 items, one confirm, a result per item) under `performant-plugin-rollback/v1`, with the capability for the type, the REST nonce and an explicit confirm.
 * Copy diagnostics: a plain-text block on the screen and in Site Health → Info, to paste when asking for help.
 * Copy folder name carries a random key kept per site; on nginx, add the deny rule from the FAQ.
 * Readme: what it does not do, and the exact messages explained.
