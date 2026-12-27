@@ -101,6 +101,7 @@ final class RollbackScreen {
 			$this->render_not_covered( $rows );
 			$this->render_table( $rows, $status );
 		}
+		echo '<p>' . esc_html__( 'Uninstalling this plugin removes all copies and the update log. Deactivating keeps them; restores are available while the plugin is active.', 'performant-plugin-rollback' ) . '</p>';
 		$this->render_diagnostics();
 		echo '</div>';
 	}
