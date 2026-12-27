@@ -142,6 +142,16 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'No copies kept yet.' ), $result['lines'] );
 	}
 
+	public function test_list_records_a_hand_changed_item_once() {
+		$this->update( false );
+		$this->fixtures->install_plugin( 'perfrb-one', '1.3' ); // Replaced by hand after the update to 1.1.
+		( new Cli() )->run_list();
+		$count = count( ( new UpdateLog() )->newest() );
+		$this->assertSame( 'outside', ( new UpdateLog() )->latest_for( 'plugin', $this->basename )['event'] );
+		( new Cli() )->run_list();
+		$this->assertCount( $count, ( new UpdateLog() )->newest() );
+	}
+
 	public function test_restore_without_yes_warns_and_changes_nothing() {
 		$this->update( false );
 		$result = ( new Cli() )->run_restore( 'perfrb-one' );
