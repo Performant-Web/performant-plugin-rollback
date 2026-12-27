@@ -221,6 +221,29 @@ class RollbackScreenTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $requests );
 	}
 
+	public function test_three_changed_items_stay_within_the_query_budget() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		foreach ( array( 'perfrb-one', 'perfrb-two', 'perfrb-three' ) as $slug ) {
+			$this->update_plugin( $slug, '1.0', '1.1' );
+			$this->fixtures->install_plugin( $slug, '1.3' );
+		}
+		$count = 0;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$count ) {
+				if ( ! preg_match( '/^\s*(SAVEPOINT|ROLLBACK|START|COMMIT)/i', $sql ) ) {
+					++$count;
+				}
+				return $sql;
+			}
+		);
+		( new RollbackScreen() )->on_load();
+		$html = $this->render();
+
+		$this->assertSame( 3, substr_count( $html, 'Changed outside an update</td>' ) );
+		$this->assertLessThanOrEqual( 5, $count );
+	}
+
 	/**
 	 * A log row.
 	 *

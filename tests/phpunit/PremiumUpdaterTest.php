@@ -80,17 +80,20 @@ class PremiumUpdaterTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Not covered', $this->render() );
 	}
 
-	public function test_a_direct_updater_is_listed_as_not_covered() {
+	public function test_a_direct_updater_shows_a_marked_row() {
 		$basename = $this->fixtures->install_plugin( 'perfrb-q', '1.0' );
 		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-q', '1.0' ) ); // Logged earlier at 1.0.
 		$log    = new UpdateLog();
 		$before = $log->latest_for( 'plugin', $basename );
 		PremiumUpdaters::direct( $basename, $this->fixtures->plugin_zip( 'perfrb-q', '1.1' ) );
 
-		$this->assertSame( $before['id'], $log->latest_for( 'plugin', $basename )['id'], 'No new row.' );
+		$this->assertSame( $before['id'], $log->latest_for( 'plugin', $basename )['id'], 'No new row before the screen opens.' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		( new RollbackScreen() )->on_load();
 		$html = $this->render();
-		$this->assertStringContainsString( 'Not covered', $html );
-		$this->assertStringContainsString( 'perfrb-q: 1.0 → 1.1', $html );
+		$this->assertStringNotContainsString( 'Not covered', $html );
+		$this->assertStringContainsString( 'Changed outside an update', $html );
+		$this->assertSame( 'outside', $log->latest_for( 'plugin', $basename )['event'] );
 	}
 
 	public function test_a_normal_update_lists_nothing() {
@@ -104,6 +107,7 @@ class PremiumUpdaterTest extends WP_UnitTestCase {
 		$basename = $this->fixtures->install_plugin( 'perfrb-q', '1.0' );
 		Updates::plugin( $basename, $this->fixtures->plugin_zip( 'perfrb-q', '1.0' ) );
 		PremiumUpdaters::direct( $basename, $this->fixtures->plugin_zip( 'perfrb-q', '1.1' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$count = 0;
 		add_filter(
 			'query',
@@ -115,7 +119,7 @@ class PremiumUpdaterTest extends WP_UnitTestCase {
 			}
 		);
 		( new RollbackScreen() )->on_load();
-		$this->assertStringContainsString( 'Not covered', $this->render() );
+		$this->assertStringContainsString( 'Changed outside an update', $this->render() );
 		$this->assertLessThanOrEqual( 5, $count );
 	}
 }

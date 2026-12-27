@@ -206,6 +206,19 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->http );
 	}
 
+	public function test_the_log_marks_outside_rows_with_a_source_and_adds_none() {
+		$this->fixtures->install_plugin( 'perfrb-one', '1.4' );
+		( new \Performant\PluginRollback\ChangeDetector() )->detect();
+		$count = count( ( new UpdateLog() )->newest() );
+
+		$rows = $this->get_log()->get_data()['rows'];
+		$this->assertSame( 'outside', $rows[0]['event'] );
+		$this->assertSame( 'outside', $rows[0]['source'] );
+		$this->assertNull( $rows[0]['restore'] );
+		$this->assertNull( $rows[1]['source'] );
+		$this->assertCount( $count, ( new UpdateLog() )->newest() );
+	}
+
 	public function test_the_log_lists_rows_by_id_highest_first() {
 		$log = new UpdateLog();
 		$row = array(

@@ -7,6 +7,7 @@
 
 namespace Performant\PluginRollback\Tests;
 
+use Performant\PluginRollback\Admin\RollbackScreen;
 use Performant\PluginRollback\ChangeDetector;
 use Performant\PluginRollback\CopyStore;
 use Performant\PluginRollback\CopyVerifier;
@@ -174,6 +175,51 @@ class ChangeDetectorTest extends WP_UnitTestCase {
 		( new ChangeDetector( $log ) )->detect();
 
 		$this->assertSame( $before, $verifier->verify( 'plugin', $basename ) );
+		$this->remove_plugin( 'perfrb-one' );
+	}
+
+	/**
+	 * The screen's output.
+	 */
+	private function render(): string {
+		ob_start();
+		( new RollbackScreen() )->render();
+		return (string) ob_get_clean();
+	}
+
+	public function test_the_screen_marks_the_outside_row_once() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$a = $this->fixtures->install_plugin( 'perfrb-one', '1.1' );
+		( new UpdateLog() )->add( $this->row( 'plugin', $a, '1.1' ) );
+		$this->fixtures->install_plugin( 'perfrb-one', '1.3' );
+
+		$screen = new RollbackScreen();
+		$screen->on_load();
+		$html = $this->render();
+		$this->assertStringContainsString( '1.1 → 1.3', $html );
+		$this->assertStringContainsString( 'Changed outside an update', $html );
+		$this->assertStringContainsString( 'No copy kept: change made outside an update', $html );
+		$this->assertStringContainsString( 'noticed', $html );
+		$this->assertStringNotContainsString( 'action=confirm', $html );
+		$screen->on_load();
+		$this->assertCount( 2, ( new UpdateLog() )->newest() );
+		$this->remove_plugin( 'perfrb-one' );
+	}
+
+	public function test_a_subscriber_and_the_confirm_page_write_nothing() {
+		$a = $this->fixtures->install_plugin( 'perfrb-one', '1.1' );
+		( new UpdateLog() )->add( $this->row( 'plugin', $a, '1.1' ) );
+		$this->fixtures->install_plugin( 'perfrb-one', '1.3' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		( new RollbackScreen() )->on_load();
+		$this->assertCount( 1, ( new UpdateLog() )->newest() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_GET['action'] = 'confirm';
+		( new RollbackScreen() )->on_load();
+		unset( $_GET['action'] );
+		$this->assertCount( 1, ( new UpdateLog() )->newest() );
 		$this->remove_plugin( 'perfrb-one' );
 	}
 }
