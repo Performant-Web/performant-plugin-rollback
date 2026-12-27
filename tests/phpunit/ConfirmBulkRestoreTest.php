@@ -81,7 +81,11 @@ class ConfirmBulkRestoreTest extends WP_UnitTestCase {
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$this->watcher->unhook();
 		foreach ( $this->values as $value ) {
-			$this->store->remove( ...explode( '|', $value, 2 ) );
+			try {
+				$this->store->remove( ...explode( '|', $value, 2 ) );
+			} catch ( \InvalidArgumentException $e ) {
+				unset( $e ); // The item was deleted by the test.
+			}
 		}
 		delete_option( 'perfrollback_log' );
 		delete_option( 'perfrollback_pending' );
@@ -232,6 +236,39 @@ class ConfirmBulkRestoreTest extends WP_UnitTestCase {
 			}
 		}
 		$this->assertSame( array( '1.1', '2.1', '3.1' ), $this->versions() );
+	}
+
+	public function test_the_same_item_confirmed_in_two_tabs_is_restored_once() {
+		$only = array( $this->values[0] );
+		$this->post( array( 'items' => $only ) );
+		$this->assertSame( array( '1.0', '2.1', '3.1' ), $this->versions() );
+		$log = get_option( 'perfrollback_log' );
+
+		$html = $this->post( array( 'items' => $only ) );
+
+		$this->assertStringContainsString( 'Not restored: perfrb-a: There is no copy of this item to restore.', $html );
+		$this->assertStringNotContainsString( 'Restored perfrb-a', $html );
+		$this->assertSame( array( '1.0', '2.1', '3.1' ), $this->versions() );
+		$this->assertSame( $log, get_option( 'perfrollback_log' ) );
+	}
+
+	public function test_an_item_deleted_after_the_confirm_page_refuses_everything() {
+		$pair = array_slice( $this->values, 0, 2 );
+		$this->assertStringContainsString( 'Restore 2 items?', $this->get_page( $pair ) );
+		$path = WP_PLUGIN_DIR . '/perfrb-b';
+		foreach ( (array) glob( $path . '/*' ) as $file ) {
+			wp_delete_file( $file );
+		}
+		rmdir( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test setup.
+		wp_clean_plugins_cache();
+		$log = get_option( 'perfrollback_log' );
+
+		$html = $this->post( array( 'items' => $pair ) );
+
+		$this->assertStringContainsString( 'perfrb-b/perfrb-b.php is not installed. Nothing was restored.', $html );
+		$this->assertStringNotContainsString( 'Restored perfrb-a', $html );
+		$this->assertSame( '1.1', $this->version( WP_PLUGIN_DIR . '/perfrb-a/perfrb-a.php' ) );
+		$this->assertSame( $log, get_option( 'perfrollback_log' ) );
 	}
 
 	public function test_a_post_without_confirm_changes_nothing() {

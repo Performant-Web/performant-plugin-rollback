@@ -9,9 +9,11 @@ namespace Performant\PluginRollback\Tests;
 
 use Performant\PluginRollback\Admin\RollbackScreen;
 use Performant\PluginRollback\ChangeDetector;
+use Performant\PluginRollback\Copier;
 use Performant\PluginRollback\CopyStore;
 use Performant\PluginRollback\CopyVerifier;
 use Performant\PluginRollback\UpdateLog;
+use Performant\PluginRollback\Versions;
 use Performant\PluginRollback\Tests\Lab\Fixtures;
 use WP_UnitTestCase;
 
@@ -29,6 +31,7 @@ class ChangeDetectorTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
+		add_filter( 'filesystem_method', fn() => 'direct' ); // As root, WordPress would pick FTP.
 		$this->fixtures = new Fixtures();
 		delete_option( 'perfrollback_log' );
 	}
@@ -131,6 +134,47 @@ class ChangeDetectorTest extends WP_UnitTestCase {
 		$this->remove_plugin( 'perfrb-same' );
 		$this->remove_plugin( 'perfrb-unseen' );
 		$this->remove_plugin( 'perfrb-bad' );
+	}
+
+	public function test_a_version_changed_by_hand_to_an_older_one_is_logged_and_has_nothing_to_restore() {
+		$store = new CopyStore();
+		$log   = new UpdateLog();
+		$a     = $this->fixtures->install_plugin( 'perfrb-one', '1.0' );
+		$kept  = ( new Copier( $store ) )->copy( 'plugin', $a );
+		$this->assertTrue( $kept['kept'], $kept['reason'] );
+		$log->add( array_merge( $this->row( 'plugin', $a, '1.1' ), array( 'copy' => 'kept' ) ) );
+		$this->fixtures->install_plugin( 'perfrb-one', '1.1' );
+		$this->fixtures->install_plugin( 'perfrb-one', '1.0' );
+
+		$this->assertSame( 1, ( new ChangeDetector( $log ) )->detect() );
+
+		$newest = $log->latest_for( 'plugin', $a );
+		$this->assertSame( 'outside', $newest['event'] );
+		$this->assertSame( '1.1', $newest['from'] );
+		$this->assertSame( '1.0', $newest['to'] );
+		$this->assertSame( 'same-version', ( new CopyVerifier( $store, $log ) )->verify( 'plugin', $a )['code'] );
+		$store->remove( 'plugin', $a );
+		$this->remove_plugin( 'perfrb-one' );
+	}
+
+	public function test_an_unreadable_header_adds_no_row_until_it_reads_again() {
+		$a = $this->fixtures->install_plugin( 'perfrb-one', '1.1' );
+		( new UpdateLog() )->add( $this->row( 'plugin', $a, '1.1' ) );
+		$main = WP_PLUGIN_DIR . '/' . $a;
+		file_put_contents( $main, "<?php\n// Header lost by a hand change.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test edit.
+		wp_clean_plugins_cache();
+		clearstatcache();
+		$this->assertSame( '', Versions::plugin( $main ) );
+
+		$this->assertSame( 0, ( new ChangeDetector() )->detect() );
+		$this->assertCount( 1, ( new UpdateLog() )->newest() );
+
+		$this->fixtures->install_plugin( 'perfrb-one', '1.3' );
+		clearstatcache();
+		$this->assertSame( 1, ( new ChangeDetector() )->detect() );
+		$this->assertSame( '1.3', ( new UpdateLog() )->latest_for( 'plugin', $a )['to'] );
+		$this->assertCount( 2, ( new UpdateLog() )->newest() );
+		$this->remove_plugin( 'perfrb-one' );
 	}
 
 	public function test_the_cap_holds_and_the_log_is_read_and_written_once() {
