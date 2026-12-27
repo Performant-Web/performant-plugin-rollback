@@ -7,6 +7,7 @@
 
 namespace Performant\PluginRollback\Tests;
 
+use Performant\PluginRollback\ChangeDetector;
 use Performant\PluginRollback\Copier;
 use Performant\PluginRollback\CopyStore;
 use Performant\PluginRollback\Tests\Lab\FailingFilesystem;
@@ -38,5 +39,18 @@ class NoOutsideRequestTest extends WP_UnitTestCase {
 		$fixtures->cleanup();
 		$this->assertTrue( $result['kept'] );
 		$this->assertFalse( $reached, 'copy() made an HTTP request.' );
+	}
+
+	public function test_change_detection_makes_no_http_request() {
+		$reached = false;
+		add_filter(
+			'pre_http_request',
+			static function () use ( &$reached ) {
+				$reached = true;
+				return new \WP_Error( 'blocked', 'No outside request is allowed.' );
+			}
+		);
+		( new ChangeDetector() )->detect();
+		$this->assertFalse( $reached, 'detect() made an HTTP request.' );
 	}
 }
