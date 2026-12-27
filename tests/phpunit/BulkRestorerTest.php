@@ -54,6 +54,13 @@ class BulkRestorerTest extends WP_UnitTestCase {
 	private array $items = array();
 
 	/**
+	 * Theme folders the test installed itself, removed in tear_down even if an assertion fails first.
+	 *
+	 * @var list<string>
+	 */
+	private array $themes = array();
+
+	/**
 	 * Failing filesystem in use, if any.
 	 *
 	 * @var FailingFilesystem|null
@@ -78,6 +85,9 @@ class BulkRestorerTest extends WP_UnitTestCase {
 		}
 		foreach ( $this->items as $item ) {
 			$this->store->remove( $item[0], $item[1] );
+		}
+		foreach ( $this->themes as $stylesheet ) {
+			$this->fixtures->remove_theme( $stylesheet );
 		}
 		delete_option( 'perfrollback_log' );
 		delete_option( 'perfrollback_pending' );
@@ -197,8 +207,9 @@ class BulkRestorerTest extends WP_UnitTestCase {
 		$child = self::THEME . '-child';
 		$this->fixtures->install_theme( self::THEME, '1.0' );
 		$this->fixtures->install_theme( $child, '2.0' );
-		$this->items[] = array( 'theme', self::THEME );
-		$this->items[] = array( 'theme', $child );
+		$this->themes[] = $child;
+		$this->items[]  = array( 'theme', self::THEME );
+		$this->items[]  = array( 'theme', $child );
 		Updates::theme( self::THEME, $this->fixtures->theme_zip( self::THEME, '1.1' ) );
 		Updates::theme( $child, $this->fixtures->theme_zip( $child, '2.1' ) );
 		switch_theme( $child );
@@ -226,7 +237,6 @@ class BulkRestorerTest extends WP_UnitTestCase {
 		$this->assertSame( $child, get_option( 'stylesheet' ) );
 		$this->assertSame( self::THEME, get_option( 'template' ) );
 		$this->assertSame( 2, $this->log_rows( 'restore' ) );
-		$this->fixtures->remove_theme( $child );
 	}
 
 	public function test_a_failing_rename_does_not_stop_the_others() {

@@ -81,11 +81,8 @@ class ConfirmBulkRestoreTest extends WP_UnitTestCase {
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$this->watcher->unhook();
 		foreach ( $this->values as $value ) {
-			try {
-				$this->store->remove( ...explode( '|', $value, 2 ) );
-			} catch ( \InvalidArgumentException $e ) {
-				unset( $e ); // The item was deleted by the test.
-			}
+			// Copies only: remove_deleted() does not need the item installed, as the test may have deleted it.
+			$this->store->remove_deleted( ...explode( '|', $value, 2 ) );
 		}
 		delete_option( 'perfrollback_log' );
 		delete_option( 'perfrollback_pending' );
