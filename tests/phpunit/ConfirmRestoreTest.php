@@ -218,6 +218,38 @@ class ConfirmRestoreTest extends WP_UnitTestCase {
 		$this->assertSame( '1.1', $this->version() );
 	}
 
+	public function test_an_editor_is_refused_for_a_missing_item_before_the_not_installed_answer() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Deliberately sent without one.
+		$_POST = array(
+			'type'    => 'plugin',
+			'slug'    => 'nope/nope.php',
+			'confirm' => '1',
+		);
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test setup: core reads the nonce from $_REQUEST.
+		$_REQUEST = $_POST;
+		$this->expectException( \WPDieException::class );
+		( new RollbackScreen() )->on_load();
+	}
+
+	public function test_an_editor_with_a_valid_nonce_is_refused_for_a_missing_item() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->expectException( \WPDieException::class );
+		$this->post( array(), 'nope/nope.php' );
+	}
+
+	public function test_an_unknown_type_is_refused_before_the_not_installed_answer() {
+		$this->expectException( \WPDieException::class );
+		$this->post(
+			array(
+				'type'     => 'bogus',
+				'_wpnonce' => wp_create_nonce( ConfirmRestore::nonce_action( 'bogus', $this->basename ) ),
+			)
+		);
+	}
+
 	public function test_a_failing_move_shows_the_reason_and_keeps_1_1() {
 		$this->fs = ( new FailingFilesystem() )->fail_on( 'move', 1 )->install();
 		$html     = $this->post();

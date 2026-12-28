@@ -47,12 +47,13 @@ final class ConfirmRestore {
 		$slug = sanitize_text_field( wp_unslash( (string) $_POST['slug'] ) );
 		$sure = isset( $_POST['confirm'] ) && '1' === sanitize_text_field( wp_unslash( (string) $_POST['confirm'] ) );
 		// phpcs:enable WordPress.Security.NonceVerification
+		// Capability and nonce come before the installed check, so an unauthorised request learns nothing about what is installed.
+		$this->require_capability( $type );
+		check_admin_referer( self::nonce_action( $type, $slug ) );
 		if ( ! $this->installed( $type, $slug ) ) {
 			$this->notice = array( 'notice-error', __( 'This item is not installed.', 'performant-plugin-rollback' ) );
 			return;
 		}
-		$this->require_capability( $type );
-		check_admin_referer( self::nonce_action( $type, $slug ) );
 		if ( ! $sure ) {
 			return;
 		}
@@ -209,12 +210,16 @@ final class ConfirmRestore {
 	}
 
 	/**
-	 * Stop without the capability for this type.
+	 * Stop without the capability for this type. A type that is neither plugin nor theme has no capability, so it stops too.
 	 *
 	 * @param string $type Item type.
 	 */
 	private function require_capability( string $type ): void {
-		if ( ! current_user_can( 'theme' === $type ? 'update_themes' : 'update_plugins' ) ) {
+		$capability = array(
+			'plugin' => 'update_plugins',
+			'theme'  => 'update_themes',
+		)[ $type ] ?? '';
+		if ( '' === $capability || ! current_user_can( $capability ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to restore this item.', 'performant-plugin-rollback' ), 403 );
 		}
 	}
