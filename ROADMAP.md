@@ -12,4 +12,6 @@
 3. `Admin\ConfirmBulkRestore`, the tick boxes and Restore selected, then `tests/e2e/restore-several.spec.ts`.
 4. WP-CLI `restore a b --yes` (`CliBulkTest.php`), then the readme and SPEC updates in the PR that changes behaviour.
 
+**Then: v0.3** (SPEC §7, "v0.3": F10 roll back to any earlier WordPress.org version, DECISIONS row 136). It does not hold up the first release; the planner files its build issues once the SPEC row merges.
+
 **Next:** feedback from the first users, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships). Items the lead has put to Mike (see the v0.2 PR) wait for his answer.
