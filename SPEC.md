@@ -57,7 +57,7 @@ Figures from the WordPress.org API, 2026-12-25.
 | --- | --- | --- |
 | Roll back a plugin | v0.1, to the version just before the last update | F1, F4 |
 | Roll back a theme | v0.1 | F1, F4 |
-| Choose any older version from the WordPress.org directory | not doing: it needs a download from another site | §6.1 |
+| Choose any older version from the WordPress.org directory | **v0.3** (F10): a download the owner asks for, from `downloads.wordpress.org` only | §6.1 |
 | Roll back premium plugins and themes (their Pro) | v0.1, free | F1 |
 | Activity logging (their Pro) | v0.1, free: what, when, from, to | F3 |
 | Roll back WordPress core | not doing | §7 |
@@ -73,7 +73,7 @@ Figures from the WordPress.org API, 2026-12-25.
 Chosen from what people type and what the leaders are called (research searches: "plugin rollback", "update history", "downgrade plugin"); search volumes were not measured.
 
 ## 6. Must never
-1. **Download from or send anything to another site.** The copy is made from files already on the server; the plugin makes no outside request.
+1. **Send anything off the site.** The plugin sends no data and makes no telemetry request. The only outside request is a download the owner asked for (F10, **v0.3**), from `downloads.wordpress.org`, of a version the WordPress.org directory lists. Copy, restore, the screen and WP-CLI otherwise make no outside request. (DECISIONS row 136: plugin quality above all else; notifications and external requests are secondary.)
 2. **Restore without the warning.** Every restore says first that database changes made by the newer version are not undone, and needs a confirm click.
 3. **Leave half a plugin.** A restore writes to a temporary folder, then swaps; if any step fails the current folder is put back untouched and the screen says what failed.
 4. **Block or fail an update because of us.** If a copy can't be made (no space, read-only, error), the update goes ahead and the log says "no copy kept" with the reason.
@@ -97,7 +97,7 @@ All free, no Pro code in v0.1.
 | F6 WP-CLI: `list`, `restore <slug>` | yes |
 | F7 Copy diagnostics (CORE C8) | yes |
 
-**Not doing in v0.1, and why:** more than one copy per item (disk use); WordPress core and translation updates (not plugin or theme files); picking an older version from the directory (needs a download); database rollback (not possible safely); multisite; updates made by hand over FTP or file manager (our hooks never see them); email alerts; restore of several items at once.
+**Not doing in v0.1, and why:** more than one copy per item (disk use); WordPress core and translation updates (not plugin or theme files); picking an older version from the directory (a download; planned for v0.3, F10); database rollback (not possible safely); multisite; updates made by hand over FTP or file manager (our hooks never see them); email alerts; restore of several items at once.
 
 ### v0.2
 
@@ -110,7 +110,17 @@ Taken from the "Not doing in v0.1" list above: only what fits §6 Must never and
 
 F8 and F9 ship in the first release, 0.1.0. The Stable tag, header Version and `PERFROLLBACK_VERSION` stay 0.1.0 (`ReadmeTest` checks they agree).
 
-Still not doing after v0.2: the rest of the "Not doing in v0.1" list.
+Still not doing after v0.2: the rest of the "Not doing in v0.1" list, except F10 below.
+
+### v0.3
+
+Row 136 (Mike, 2026-12-28): quality above all else, so the one outside request below is allowed. v0.3 does not hold up the first release (0.1.0); nothing in v0.1 or v0.2 changes. Free.
+
+| Capability | In v0.3 |
+| --- | --- |
+| F10 **v0.3** Roll back to any earlier version the WordPress.org directory lists, for a free plugin from the directory (including one installed or updated before ours). The version list comes from the plugins API (`plugins_api( 'plugin_information' )`, which core already calls), shown only on our screen when the owner opens the picker. After the database warning and Confirm (§6.2), the zip is downloaded from `downloads.wordpress.org` only and checked and unpacked like a core update (core's `Plugin_Upgrader`); the same temporary-folder swap and put-back on failure applies (F4, §6.3), and the "no copy" and read-only rules (§6.4, §6.8) hold. Nothing is requested until the owner clicks. Premium plugins, themes and other sources keep using the local copy only. | yes |
+
+F10 adds no new option and no stored personal data; the request carries what core's own plugin updates carry, nothing of ours. Build issues are filed by the planner once this section merges.
 
 ## 8. User flows and acceptance criteria
 
@@ -225,6 +235,9 @@ Still not doing after v0.2: the rest of the "Not doing in v0.1" list.
 | Flow 8 (**v0.2**), flow 5 | `tests/phpunit/CliBulkTest.php` | `restore a b --yes` exits 0; one refusal exits 1 after trying the rest; no `--yes` prints the warning once and exits 1 |
 | Flow 8 (**v0.2**), flow 7 | `tests/phpunit/PermissionsBulkTest.php` | 403 and no change if any item lacks its capability; 400 without confirm; 404 for an unknown slug with nothing changed |
 | Flow 9 (**v0.2**) | `tests/phpunit/ChangeDetectorTest.php` | A hand-changed version adds one row once; no row for an item without log rows, a deleted item or an unchanged item; the 200-row cap holds; the row has no restore; nothing runs without `edit_others_posts` |
+| Flow 10 (**v0.3**), §6.1 | `tests/phpunit/NoOutsideRequestTest.php` (extended) | Copy, restore, screen, CLI and the log make no outside request; the only request is the owner's F10 click, to `downloads.wordpress.org`, for a version `plugins_api` lists; any other host or version is refused |
+| Flow 10 (**v0.3**), §6.2, §6.3, §6.4 | `tests/phpunit/DirectoryRollbackTest.php` | Warning and Confirm required first; a bad or failed download or a failed zip check leaves the current folder and no temporary folder; premium, theme and non-directory items are refused; no request without the click |
+| Flow 10 (**v0.3**) | `tests/e2e/older-version.spec.ts` | The picker lists versions; after the warning and Confirm the chosen older version runs |
 | Flow 9 (**v0.2**), §6.1, §6.9 | `tests/phpunit/NoOutsideRequestTest.php` (extended) and the front-end query budget in `bin/check` | No outside request during bulk restore or detection; +0 on the front end |
 
 Edge cases to test: a very large theme; a plugin that is a single file (no folder); a theme that is the active parent of a child theme; a plugin with an uppercase or unusual folder name; two updates of the same item in one request; low free disk space; a restore while the site is serving requests; `DISALLOW_FILE_MODS`.
@@ -232,7 +245,7 @@ Edge cases to test: a very large theme; a plugin that is a single file (no folde
 Edge cases to test, **v0.2**: ticking a theme and its child theme together; ticking the same item in two browser tabs; an item deleted between the confirm page and Confirm; a version changed by hand to an older one; a plugin whose header cannot be read after a hand change.
 
 ## 13. Privacy, security and outside connections
-- **Outside connections: none.** Never telemetry.
+- **Outside connections: none, except F10 (v0.3):** one download the owner asks for, from `downloads.wordpress.org`, plus the `plugins_api` version lookup core already makes. Never telemetry.
 - Personal data: none stored. The log records no user, only automatic or manual.
 - **v0.2:** nothing new is stored: F8 and F9 add log rows only (source `outside` for F9), still with no user, and no new option. F9 reads only the version headers of installed items, and only on our screen and in `list`.
 - Restore needs the capability for the type and the REST nonce, plus the explicit confirm (§6.2). Item slugs are validated against installed plugins and themes before any path is built, and every path is checked to stay inside the plugins, themes or copy folder (no `..`). Output is escaped.
