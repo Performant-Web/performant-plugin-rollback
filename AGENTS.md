@@ -39,7 +39,7 @@ Follow the factory's [`RISK.md`](https://github.com/Performant-Web/factory/blob/
 
 ## Never (in addition to SPEC §6 and STANDARDS.md §1)
 
-- Never download from or send anything to another site (SPEC §7).
+- Never send anything off the site; the only outside request is a download the owner asked for, from `downloads.wordpress.org`, of a version the directory lists (SPEC §7, DECISIONS row 136).
 - Never restore without the warning (SPEC §7).
 - Never leave half a plugin (SPEC §7).
 - Never block or fail an update because of us (SPEC §7).
