@@ -92,13 +92,6 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 
 == Changelog ==
 
-= Unreleased =
-* Tick several rows and press Restore selected to restore them with one warning and one Confirm; each item gets its own result.
-* Changes made outside an update (FTP, a deploy) are logged when you open the screen or run `wp performant-rollback list`.
-* WP-CLI: `wp performant-rollback restore a b --yes` restores several items, with one line each and exit codes.
-* REST: `POST /restore-many` restores 1 to 20 items with one confirm and a result per item, under `performant-plugin-rollback/v1`.
-* Release build: SECURITY.md is no longer in the plugin zip.
-
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
 * WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
@@ -108,3 +101,8 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 * Copy diagnostics: a plain-text block on the screen and in Site Health → Info, to paste when asking for help.
 * Copy folder name carries a random key kept per site; on nginx, add the deny rule from the FAQ.
 * Readme: what it does not do, and the exact messages explained.
+* Tick several rows and press Restore selected to restore them with one warning and one Confirm; each item gets its own result.
+* Changes made outside an update (FTP, a deploy) are logged when you open the screen or run `wp performant-rollback list`.
+* WP-CLI: `wp performant-rollback restore a b --yes` restores several items, with one line each and exit codes.
+* REST: `POST /restore-many` restores 1 to 20 items with one confirm and a result per item, under `performant-plugin-rollback/v1`.
+* Release build: SECURITY.md is no longer in the plugin zip.
