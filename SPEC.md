@@ -108,6 +108,8 @@ Taken from the "Not doing in v0.1" list above: only what fits §6 Must never and
 | F8 **v0.2** Restore several items at once: pick items in the log, one database warning and one Confirm for all, each item restored on its own (§6.3 per item); also `restore a b --yes` in WP-CLI | yes |
 | F9 **v0.2** Changes made outside an update (FTP, file manager, a deploy): when our screen or `list` is opened, an item whose installed version differs from its newest log row's "to" version gets a log row marked "changed outside an update" (no copy, since none could be made) | yes |
 
+F8 and F9 ship in the first release, 0.1.0. The Stable tag, header Version and `PERFROLLBACK_VERSION` stay 0.1.0 (`ReadmeTest` checks they agree).
+
 Still not doing after v0.2: the rest of the "Not doing in v0.1" list.
 
 ## 8. User flows and acceptance criteria

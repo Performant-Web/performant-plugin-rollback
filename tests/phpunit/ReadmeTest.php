@@ -65,6 +65,31 @@ class ReadmeTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_stable_tag_header_version_and_constant_agree() {
+		$main = (string) file_get_contents( dirname( __DIR__, 2 ) . '/performant-plugin-rollback.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a local file in this repo.
+		preg_match( '/^Stable tag:\s*(\S+)/m', $this->readme, $stable );
+		preg_match( '/^\s*\*\s*Version:\s*(\S+)/m', $main, $header );
+		preg_match( "/define\(\s*'PERFROLLBACK_VERSION',\s*'([^']+)'/", $main, $constant );
+		$this->assertNotEmpty( $stable, 'Stable tag is missing from readme.txt.' );
+		$this->assertNotEmpty( $header, 'Version is missing from the plugin header.' );
+		$this->assertNotEmpty( $constant, 'PERFROLLBACK_VERSION is missing.' );
+		$this->assertSame( $header[1], $stable[1], 'Stable tag and the plugin header Version differ.' );
+		$this->assertSame( $header[1], $constant[1], 'PERFROLLBACK_VERSION and the plugin header Version differ.' );
+	}
+
+	public function test_changelog_has_no_unreleased_section() {
+		// Behaviour on main that is not in the release is what the Stable tag would ship without saying so.
+		$this->assertStringNotContainsString( '= Unreleased =', $this->readme );
+	}
+
+	public function test_first_release_changelog_lists_the_v02_features() {
+		$this->assertMatchesRegularExpression( '/^= 0\.1\.0 =\n(.*?)(?=^= |\z)/ms', $this->readme, 'The 0.1.0 changelog section is missing.' );
+		preg_match( '/^= 0\.1\.0 =\n(.*?)(?=^= |\z)/ms', $this->readme, $section );
+		foreach ( array( 'Restore selected', 'restore-many', 'outside an update', 'restore a b --yes' ) as $item ) {
+			$this->assertStringContainsStringIgnoringCase( $item, $section[1], $item );
+		}
+	}
+
 	/**
 	 * The six questions this issue adds to the FAQ.
 	 *
