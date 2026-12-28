@@ -374,7 +374,7 @@ check_plugin_check() {
 		trap "w plugin deactivate plugin-check performant-plugin-rollback-dist $net --quiet 2>/dev/null; rm -rf $D; w plugin activate performant-plugin-rollback $net --quiet" EXIT
 		w plugin deactivate performant-plugin-rollback $net --quiet
 		w plugin activate plugin-check performant-plugin-rollback-dist $net --quiet
-		w plugin check performant-plugin-rollback-dist --slug=performant-plugin-rollback --format=json --require=$P/plugin-check/cli.php > /tmp/perfcron-plugin-check.txt || true
+		w plugin check performant-plugin-rollback-dist --slug=performant-plugin-rollback --categories=accessibility,general,performance,plugin_repo,security --format=json --require=$P/plugin-check/cli.php > /tmp/perfcron-plugin-check.txt || true
 		node .github/scripts/plugin-check.mjs /tmp/perfcron-plugin-check.txt'
 	line="$(grep -m1 '^plugin check:' "$LOGS/plugin-check.log" || tail -n1 "$LOGS/plugin-check.log")"
 	line="${line#plugin check: }"
