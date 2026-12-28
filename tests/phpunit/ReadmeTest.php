@@ -51,7 +51,8 @@ class ReadmeTest extends WP_UnitTestCase {
 		$messages = array(
 			'Database changes made by the newer version are not undone.',
 			"WordPress can't write files directly on this server (it uses ftpext), so copies are not being kept.",
-			"The copy folder can't be written, so copies are not being kept.",
+			// The code puts the copy folder's name between "The copy folder" and this part (FilesystemCheck).
+			"can't be written, so copies are not being kept.",
 			'File changes are turned off on this site (DISALLOW_FILE_MODS in wp-config.php), so restores are off.',
 			'No copy kept: not enough disk space',
 			'The restore did not happen:',

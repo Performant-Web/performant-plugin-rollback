@@ -11,7 +11,7 @@ Keeps a copy of each plugin and theme just before it updates, logs every update,
 
 == Description ==
 
-Performant Plugin Rollback keeps a copy of each plugin and theme just before it updates and logs every update. Tools → Plugin Rollback shows whether copies are being kept (and why not, if they are not) and the newest 200 updates, with a Restore link on the latest update of each item.
+Performant Plugin Rollback keeps a copy of each plugin and theme just before it updates and logs every update. Tools → Plugin Rollback shows whether copies are being kept (and why not, if they are not) and the newest 200 log entries (updates, restores and changes made outside an update), with a Restore link on the latest update of each item.
 
 The copy is made on your server, so premium and custom plugins work too: nothing is downloaded and no outside site is contacted. The update log is free.
 
@@ -55,11 +55,11 @@ Tools → Plugin Rollback shows the same rule at the top.
 
 = How do I get help? =
 
-Open Tools → Plugin Rollback, press Copy diagnostics at the bottom, and paste the text into your support request. It holds versions, the filesystem status and the newest log rows, and no passwords, user names, emails or file paths. The same section is in Tools → Site Health → Info. Nothing is sent anywhere.
+Open Tools → Plugin Rollback, press Copy diagnostics at the bottom, and paste the text into your support request. It holds the WordPress, PHP, database and web server versions, the site's web address (scheme and host only), the filesystem status, the active plugins and theme with their versions, and the newest log rows. It holds no passwords, user names, emails or file paths. The same section is in Tools → Site Health → Info. Nothing is sent anywhere.
 
 = What happens when I deactivate or uninstall it? =
 
-Deactivating stops new copies and log rows, and keeps the copies and the log; restores are available again once you reactivate. Uninstalling (deleting the plugin) removes all copies, the update log and the list of pending copies. There is no option to keep them, and the Tools → Plugin Rollback screen says so.
+Deactivating stops new copies and log rows, and keeps the copies and the log; restores are available again once you reactivate. Uninstalling (deleting the plugin) removes the update log, the list of pending copies, the key that names the copy folder and the copies. There is no option to keep them, and the Tools → Plugin Rollback screen says so. The copies are deleted when WordPress can write files directly, which is the usual setup. Where it cannot, the log and the key are still removed but the copy folder stays on disk: delete the `wp-content/perfrollback-copies-…` folder by hand.
 
 = Does a restore undo database changes? =
 
@@ -67,20 +67,20 @@ No. A restore puts back the files of the older version only. The confirm page sa
 
 = Why does it say copies are not being kept? =
 
-Tools → Plugin Rollback gives the reason. Each message is shown word for word below, with its fix:
+Tools → Plugin Rollback gives the reason, with its fix. The messages are shown as the screen prints them. The method in the first is whatever WordPress uses (ftpext in the example). In the second, `<name>` is the copy folder's name: `perfrollback-copies-` followed by a random key.
 
 * `WordPress can't write files directly on this server (it uses ftpext), so copies are not being kept.` Fix: ask your host to let WordPress write files directly, so it does not ask for FTP details.
-* `The copy folder can't be written, so copies are not being kept.` Fix: make the wp-content folder writable by the web server, or ask your host.
+* `The copy folder <name> can't be written, so copies are not being kept.` Fix: make the wp-content folder writable by the web server, or ask your host.
 * `File changes are turned off on this site (DISALLOW_FILE_MODS in wp-config.php), so restores are off.` Fix: remove the DISALLOW_FILE_MODS line from wp-config.php. It also stops updates from the Dashboard, so only remove it if that is what you want.
 * `No copy kept: not enough disk space` Fix: free space on the disk that holds wp-content.
 
 = Why did a restore not happen? =
 
-The screen and WP-CLI print the reason, starting `The restore did not happen:`, and end with `Your current version is unchanged.` Examples: `The copy is incomplete: its main file is missing.` and `There is no copy of this item to restore.` Nothing was changed, so you can fix the reason and try again.
+The screen, the REST API and WP-CLI print the reason. A refusal, checked before anything changes, is one sentence, for example `The copy is incomplete: its main file is missing.` or `There is no copy of this item to restore.` If a restore starts and a step fails, the reason starts `The restore did not happen:` and ends `Your current version is unchanged.` In both cases nothing was changed, so you can fix the reason and try again.
 
 = Why does a row say Nothing to restore? =
 
-The message is `Nothing to restore: this version is already installed.` The update failed, so the installed version is already the same as the copy. There is no older version to put back.
+The row shows `Nothing to restore` and no Restore button when the installed version is already the same as the copy's version. The update failed, so there is no older version to put back. The confirm page and WP-CLI say it in words: `Nothing to restore: this version is already installed.`
 
 = Does it work on multisite? =
 
@@ -96,13 +96,14 @@ No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in
 * Tick several rows and press Restore selected to restore them with one warning and one Confirm; each item gets its own result.
 * Changes made outside an update (FTP, a deploy) are logged when you open the screen or run `wp performant-rollback list`.
 * WP-CLI: `wp performant-rollback restore a b --yes` restores several items, with one line each and exit codes.
+* REST: `POST /restore-many` restores 1 to 20 items with one confirm and a result per item, under `performant-plugin-rollback/v1`.
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
 * WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
 * Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.
 * Uninstall removes the copies and the log; the screen says so beforehand.
-* REST: `GET /log`, `POST /restore` and `POST /restore-many` (1 to 20 items, one confirm, a result per item) under `performant-plugin-rollback/v1`, with the capability for the type, the REST nonce and an explicit confirm.
+* REST: `GET /log` and `POST /restore` under `performant-plugin-rollback/v1`, with the capability for the type, the REST nonce and an explicit confirm.
 * Copy diagnostics: a plain-text block on the screen and in Site Health → Info, to paste when asking for help.
 * Copy folder name carries a random key kept per site; on nginx, add the deny rule from the FAQ.
 * Readme: what it does not do, and the exact messages explained.
