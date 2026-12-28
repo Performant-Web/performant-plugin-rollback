@@ -11,7 +11,7 @@ import { setPluginStatus } from '../utils/main-flow';
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
 const NS = '/performant-plugin-rollback/v1';
-const REST: string[] = [ NS, `${ NS }/log`, `${ NS }/restore` ];
+const REST: string[] = [ NS, `${ NS }/log`, `${ NS }/restore`, `${ NS }/restore-many` ];
 const SUBSCRIBER = 'perfrb-e2e-subscriber';
 const SUBSCRIBER_PASSWORD = 'perfrb-e2e-password';
 
@@ -19,6 +19,7 @@ const SUBSCRIBER_PASSWORD = 'perfrb-e2e-password';
 const CALLS = [
 	{ method: 'GET', path: `${ NS }/log`, data: undefined },
 	{ method: 'POST', path: `${ NS }/restore`, data: { type: 'plugin', slug: 'hello.php', confirm: true } },
+	{ method: 'POST', path: `${ NS }/restore-many`, data: { items: [ { type: 'plugin', slug: 'hello.php' } ], confirm: true } },
 ] as const;
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
@@ -83,7 +84,7 @@ test.describe( 'Org pain suite: REST refusals', () => {
 		const before = await state( admin );
 
 		const visitor = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
-		expect( await call( visitor.request, null ), 'anonymous' ).toEqual( [ 401, 401 ] );
+		expect( await call( visitor.request, null ), 'anonymous' ).toEqual( [ 401, 401, 401 ] );
 		await visitor.close();
 
 		const subscriberContext = await browser.newContext( { storageState: { cookies: [], origins: [] } } );
@@ -91,12 +92,12 @@ test.describe( 'Org pain suite: REST refusals', () => {
 		await submitLoginForm( subscriberPage, SUBSCRIBER, SUBSCRIBER_PASSWORD );
 		const subscriberNonce = await nonceFor( subscriberContext.request );
 		expect( subscriberNonce, 'the subscriber has their own nonce' ).not.toBe( '' );
-		expect( await call( subscriberContext.request, subscriberNonce ), 'a subscriber with their own nonce' ).toEqual( [ 403, 403 ] );
+		expect( await call( subscriberContext.request, subscriberNonce ), 'a subscriber with their own nonce' ).toEqual( [ 403, 403, 403 ] );
 		await subscriberContext.close();
 
 		// Without a nonce, core treats the cookie as logged out; with a wrong one it refuses the cookie.
-		expect( await call( admin, null ), 'administrator, no nonce' ).toEqual( [ 401, 401 ] );
-		expect( await call( admin, 'wrong' ), 'administrator, wrong nonce' ).toEqual( [ 403, 403 ] );
+		expect( await call( admin, null ), 'administrator, no nonce' ).toEqual( [ 401, 401, 401 ] );
+		expect( await call( admin, 'wrong' ), 'administrator, wrong nonce' ).toEqual( [ 403, 403, 403 ] );
 
 		expect( await state( admin ), 'nothing changed' ).toBe( before );
 	} );
