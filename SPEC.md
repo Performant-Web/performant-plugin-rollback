@@ -169,6 +169,7 @@ F10 adds no new option and no stored personal data; the request carries what cor
 ## 9. Design
 - **Components** (CORE C5, C7, C8 and `Lifecycle` excluded): `UpdateWatcher` (the two upgrader hooks; ignores our own folder), `Copier` (copies a folder through `WP_Filesystem`), `CopyStore` (where copies live, the access guard, one per item), `FilesystemCheck` (method, free space, `DISALLOW_FILE_MODS`), `CopyVerifier` (version and main file match the log), `Restorer` (temp folder, swap, put back on failure), `UpdateLog` (the capped list), `Pruner` (removes an older copy, and copies of deleted items), `Versions` (reads an item's version from its header), `Rest`, `Cli`, `Admin\RollbackScreen`, `Admin\ConfirmRestore`, `Diagnostics` (CORE C8, here until the shared core is extracted).
 - **v0.2 components** (added to the list above): `CliBulk` (**v0.2**; the multi-name `restore` command: resolve, check, warn, restore, one line per item), `BulkRestorer` (**v0.2**; runs `CopyVerifier` and `Restorer` for each ticked item in turn, never stops at a failure, returns one result per item), `Admin\ConfirmBulkRestore` (**v0.2**; the one warning page listing the items), `ChangeDetector` (**v0.2**; compares each installed item's version, read by `Versions`, with its newest log row's "to" and asks `UpdateLog` for a row when they differ).
+- **v0.3 components** (**v0.3**): `DirectoryVersions` (**v0.3**; whether a plugin is from the WordPress.org directory, and the earlier versions `plugins_api` lists for it)
 - **When it runs:** `pre_auto_update` (notes that the update is automatic), `upgrader_pre_install` (filter, returns its input unchanged, makes the copy), `upgrader_process_complete` (records the "to" version and finishes the log row), `deleted_plugin` and `deleted_theme` (prune). Nothing else runs outside our screen, REST and CLI.
 - **Copies** live in one folder under `wp-content` outside `plugins`, `themes` and `uploads`, each item in its own subfolder, named `perfrollback-copies-<16 random letters and digits>` (the key is option `perfrollback_store_key`, not autoloaded, made on first use and kept, removed on uninstall), with an `index.php` and a deny rule for web servers that read `.htaccess`. On nginx the readme and the screen give the rule `location ~ /wp-content/perfrollback-copies- { deny all; }` for the owner to add (§15.1). A pending copy is recorded at `upgrader_pre_install`; if the update fails and `upgrader_process_complete` never fires, the copy is discarded the next time its version equals the installed one.
 
@@ -195,6 +196,7 @@ F10 adds no new option and no stored personal data; the request carries what cor
 | `Diagnostics` | F7 | administrator |
 | `BulkRestorer`, `Admin\ConfirmBulkRestore` (**v0.2**) | 8 | administrator |
 | `ChangeDetector` (**v0.2**) | 9 | administrator, editor (reading the screen) |
+| `DirectoryVersions` (**v0.3**) | 10 | administrator |
 
 ## 10. Performance budget
 
