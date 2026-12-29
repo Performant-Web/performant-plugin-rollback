@@ -281,6 +281,27 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertCount( $count, ( new UpdateLog() )->newest() );
 	}
 
+	public function test_the_log_answers_source_directory_for_a_directory_rollback() {
+		( new UpdateLog() )->add(
+			array(
+				'time'   => time(),
+				'event'  => 'restore',
+				'source' => 'directory',
+				'type'   => 'plugin',
+				'slug'   => 'perfrb-x/perfrb-x.php',
+				'name'   => 'perfrb-x',
+				'from'   => '1.1',
+				'to'     => '1.0',
+				'auto'   => false,
+				'copy'   => 'none',
+				'code'   => 'ok',
+				'reason' => '',
+			)
+		);
+		$rows = $this->get_log()->get_data()['rows'];
+		$this->assertSame( 'directory', $rows[0]['source'] );
+	}
+
 	public function test_the_log_lists_rows_by_id_highest_first() {
 		$log = new UpdateLog();
 		$row = array(
