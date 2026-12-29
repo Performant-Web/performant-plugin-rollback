@@ -75,6 +75,9 @@ final class DirectoryPicker {
 		if ( ! current_user_can( 'update_plugins' ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to restore this item.', 'performant-plugin-rollback' ), 403 );
 		}
+		if ( $this->restores_refused() ) {
+			return;
+		}
 		// phpcs:ignore WordPress.Security.NonceVerification -- A read-only page.
 		$basename = sanitize_text_field( wp_unslash( (string) ( $_GET['plugin'] ?? '' ) ) );
 		$listed   = $this->directory->versions( $basename );
@@ -114,6 +117,19 @@ final class DirectoryPicker {
 	 */
 	public static function log_url(): string {
 		return add_query_arg( 'page', RollbackScreen::SLUG, admin_url( 'tools.php' ) );
+	}
+
+	/**
+	 * Refuses the page, with the reason, when restores are off. Checked before any WordPress.org request, so a
+	 * refused page makes none (SPEC §6.8: never fail silently on a filesystem we can't write).
+	 */
+	private function restores_refused(): bool {
+		$status = ( new FilesystemCheck() )->status();
+		if ( $status['restores'] ) {
+			return false;
+		}
+		$this->back( $status['reason'] );
+		return true;
 	}
 
 	/**

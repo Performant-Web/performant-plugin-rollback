@@ -201,4 +201,29 @@ class DirectoryPickerTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'WordPress.org could not be reached', $html );
 		$this->assertStringContainsString( 'Back to the update log', $html );
 	}
+
+	public function test_section_shows_the_reason_when_restores_are_off() {
+		$this->install( 'dp-zeta', '2.0' );
+		add_filter( 'filesystem_method', fn() => 'ftpext' );
+		$html = $this->screen();
+		$this->assertStringContainsString( 'Roll back to an earlier WordPress.org version', $html );
+		$this->assertStringContainsString( 'it uses ftpext', $html );
+		$this->assertStringNotContainsString( 'perfrollback-directory-plugin', $html );
+		$this->assertSame( array( 'api' => 0, 'http' => 0 ), self::$calls ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+	}
+
+	public function test_version_list_refuses_before_asking_when_restores_are_off() {
+		$base = $this->install( 'dp-zeta', '2.0' );
+		add_filter( 'filesystem_method', fn() => 'ftpext' );
+		$html = $this->screen(
+			array(
+				'action' => 'versions',
+				'plugin' => $base,
+			)
+		);
+		$this->assertStringContainsString( 'it uses ftpext', $html );
+		$this->assertStringContainsString( 'Back to the update log', $html );
+		$this->assertStringNotContainsString( 'value="1.0"', $html );
+		$this->assertSame( array( 'api' => 0, 'http' => 0 ), self::$calls ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+	}
 }
