@@ -98,14 +98,50 @@ final class Restorer {
 	}
 
 	/**
+	 * Swap an unpacked folder in for an installed plugin (F10, SPEC §6.3). The local copy is not read, kept or removed.
+	 * The caller has checked the filesystem and the folder.
+	 *
+	 * @param string $basename Plugin basename, in a folder of its own.
+	 * @param string $source   Folder holding the version to put in place.
+	 * @return array{0: string, 1: string}|null Null on success, else the failed step's code and cause.
+	 */
+	public function swap_in( string $basename, string $source ): ?array {
+		$target = $this->target( 'plugin', $basename );
+		try {
+			$failed = $this->swap( 'plugin', $basename, $target, $source );
+		} catch ( Throwable $e ) {
+			unset( $e );
+			$failed = array( 'restore-failed', __( 'an unexpected error stopped it', 'performant-plugin-rollback' ) );
+		}
+		if ( null === $failed ) {
+			$this->refresh( 'plugin', $target );
+		}
+		return $failed;
+	}
+
+	/**
+	 * The sentence for a failed swap.
+	 *
+	 * @param string $cause Why, from the failed step.
+	 */
+	public static function failure_reason( string $cause ): string {
+		return sprintf(
+			/* translators: 1: why it failed, such as "the plugin folder could not be renamed". */
+			__( 'The restore did not happen: %1$s. Your current version is unchanged.', 'performant-plugin-rollback' ),
+			$cause
+		);
+	}
+
+	/**
 	 * The four steps. Returns null on success, else the failed step's code and cause.
 	 *
-	 * @param string $type   Item type.
-	 * @param string $slug   Item slug.
-	 * @param string $target Installed path of the item.
+	 * @param string      $type   Item type.
+	 * @param string      $slug   Item slug.
+	 * @param string      $target Installed path of the item.
+	 * @param string|null $source Folder to copy from; the stored copy when null.
 	 * @return array{0: string, 1: string}|null
 	 */
-	private function swap( string $type, string $slug, string $target ): ?array {
+	private function swap( string $type, string $slug, string $target, ?string $source = null ): ?array {
 		$fs    = $this->fs();
 		$fresh = $this->sibling( $target, self::NEW_PREFIX );
 		$old   = $this->sibling( $target, self::OLD_PREFIX );
@@ -113,7 +149,7 @@ final class Restorer {
 		$fs->delete( $old, true );
 		$fs->delete( $fresh, true );
 
-		if ( ! $this->copy_to( $type, $slug, $fresh ) ) {
+		if ( ! $this->copy_to( $type, $slug, $fresh, $source ) ) {
 			$fs->delete( $fresh, true );
 			return array( 'step-copy', $this->step_text( 'copy', $type ) );
 		}
@@ -133,12 +169,13 @@ final class Restorer {
 	/**
 	 * Step 1: copy the stored copy to the new sibling.
 	 *
-	 * @param string $type Item type.
-	 * @param string $slug Item slug.
-	 * @param string $fresh  Path of the new sibling.
+	 * @param string      $type   Item type.
+	 * @param string      $slug   Item slug.
+	 * @param string      $fresh  Path of the new sibling.
+	 * @param string|null $source Folder to copy from; the stored copy when null.
 	 */
-	private function copy_to( string $type, string $slug, string $fresh ): bool {
-		$stored = $this->store->path( $type, $slug );
+	private function copy_to( string $type, string $slug, string $fresh, ?string $source = null ): bool {
+		$stored = $source ?? $this->store->path( $type, $slug );
 		if ( 'plugin' === $type && '.' === dirname( $slug ) ) {
 			return $this->fs()->copy( Versions::main_file( $stored, $slug ), $fresh );
 		}
@@ -161,16 +198,7 @@ final class Restorer {
 	 * @param string $to     Version restored.
 	 */
 	private function finish( string $type, string $slug, string $target, string $name, string $from, string $to ): void {
-		if ( is_dir( $target ) && function_exists( 'wp_opcache_invalidate_directory' ) ) {
-			wp_opcache_invalidate_directory( $target );
-		} elseif ( function_exists( 'wp_opcache_invalidate' ) ) {
-			wp_opcache_invalidate( $target, true );
-		}
-		if ( 'plugin' === $type ) {
-			wp_clean_plugins_cache();
-		} else {
-			wp_clean_themes_cache();
-		}
+		$this->refresh( $type, $target );
 		$this->store->remove( $type, $slug );
 		$this->log->add(
 			array(
@@ -191,6 +219,25 @@ final class Restorer {
 	}
 
 	/**
+	 * Drop what PHP and WordPress cached about the old files.
+	 *
+	 * @param string $type   Item type.
+	 * @param string $target Installed path.
+	 */
+	private function refresh( string $type, string $target ): void {
+		if ( is_dir( $target ) && function_exists( 'wp_opcache_invalidate_directory' ) ) {
+			wp_opcache_invalidate_directory( $target );
+		} elseif ( function_exists( 'wp_opcache_invalidate' ) ) {
+			wp_opcache_invalidate( $target, true );
+		}
+		if ( 'plugin' === $type ) {
+			wp_clean_plugins_cache();
+		} else {
+			wp_clean_themes_cache();
+		}
+	}
+
+	/**
 	 * A failed-restore result, in plain words.
 	 *
 	 * @param array{0: string, 1: string} $failed Code and cause.
@@ -199,12 +246,7 @@ final class Restorer {
 	 * @return array{ok: bool, code: string, reason: string, from: string, to: string}
 	 */
 	private function failure( array $failed, string $from, string $to ): array {
-		$reason = sprintf(
-			/* translators: 1: why it failed, such as "the plugin folder could not be renamed". */
-			__( 'The restore did not happen: %1$s. Your current version is unchanged.', 'performant-plugin-rollback' ),
-			$failed[1]
-		);
-		return $this->result( false, $failed[0], $reason, $from, $to );
+		return $this->result( false, $failed[0], self::failure_reason( $failed[1] ), $from, $to );
 	}
 
 	/**

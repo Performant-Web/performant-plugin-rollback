@@ -132,4 +132,57 @@ class NoOutsideRequestTest extends WP_UnitTestCase {
 		$this->assertTrue( $result['results'][0]['restored'], $result['results'][0]['reason'] ?? '' );
 		$this->assertFalse( $reached, 'BulkRestorer::restore() made an HTTP request.' );
 	}
+
+	public function test_directory_rollback_requests_only_downloads_wordpress_org() {
+		$fixtures = new Fixtures();
+		delete_option( 'perfrollback_log' );
+		add_filter( 'filesystem_method', fn() => 'direct' ); // As root, WordPress would pick FTP.
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		is_multisite() && grant_super_admin( $admin ); // Only a super admin updates plugins there.
+		wp_set_current_user( $admin );
+		$base = $fixtures->install_plugin( 'perfrb-dir', '2.0' );
+		set_site_transient(
+			'update_plugins',
+			(object) array(
+				'response'  => array(),
+				'no_update' => array(
+					$base => (object) array(
+						'id'   => 'w.org/plugins/perfrb-dir',
+						'slug' => 'perfrb-dir',
+					),
+				),
+			)
+		);
+		$list = array( '1.0' => 'https://downloads.wordpress.org/plugin/perfrb-dir.1.0.zip' );
+		add_filter(
+			'plugins_api',
+			static function ( $r, $action ) use ( &$list ) {
+				return 'plugin_information' === $action ? (object) array( 'versions' => $list ) : $r;
+			},
+			10,
+			2
+		);
+		$hosts = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$hosts ) {
+				$hosts[] = wp_parse_url( $url, PHP_URL_HOST );
+				return new \WP_Error( 'blocked', 'No outside request in this test.' );
+			},
+			10,
+			3
+		);
+
+		$result = ( new \Performant\PluginRollback\DirectoryRollback() )->rollback( $base, '1.0', true );
+		$this->assertSame( 'step-download', $result['code'] );
+		$this->assertSame( array( 'downloads.wordpress.org' ), array_unique( $hosts ) );
+
+		$hosts = array();
+		$list  = array( '1.0' => 'https://example.com/plugin/perfrb-dir.1.0.zip' );
+		( new \Performant\PluginRollback\DirectoryRollback() )->rollback( $base, '1.0', true );
+		$this->assertSame( array(), $hosts, 'A list entry with another host must not be requested.' );
+
+		delete_site_transient( 'update_plugins' );
+		$fixtures->cleanup();
+	}
 }

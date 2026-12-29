@@ -303,8 +303,20 @@ final class Rest {
 			'code'    => (string) ( $row['code'] ?? '' ),
 			'reason'  => (string) ( $row['reason'] ?? '' ),
 			'restore' => $restore,
-			'source'  => 'outside' === ( $row['event'] ?? '' ) ? 'outside' : null,
+			'source'  => $this->source( $row ),
 		);
+	}
+
+	/**
+	 * Where a log row came from: `outside`, `directory` (F10), or null.
+	 *
+	 * @param array<string,mixed> $row Log row.
+	 */
+	private function source( array $row ): ?string {
+		if ( 'outside' === ( $row['event'] ?? '' ) ) {
+			return 'outside';
+		}
+		return 'directory' === ( $row['source'] ?? '' ) ? 'directory' : null;
 	}
 
 	/**
