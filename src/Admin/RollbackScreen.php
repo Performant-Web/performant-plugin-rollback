@@ -41,14 +41,30 @@ final class RollbackScreen {
 	private ConfirmBulkRestore $confirm_many;
 
 	/**
+	 * The earlier-version section and the version list (F10).
+	 *
+	 * @var DirectoryPicker
+	 */
+	private DirectoryPicker $picker;
+
+	/**
+	 * The directory-version confirm page and its POST handler (F10).
+	 *
+	 * @var ConfirmDirectoryRollback
+	 */
+	private ConfirmDirectoryRollback $confirm_directory;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param ConfirmRestore|null     $confirm      Confirm page; the default when null.
 	 * @param ConfirmBulkRestore|null $confirm_many Confirm page for several items; the default when null.
 	 */
 	public function __construct( ?ConfirmRestore $confirm = null, ?ConfirmBulkRestore $confirm_many = null ) {
-		$this->confirm      = $confirm ?? new ConfirmRestore();
-		$this->confirm_many = $confirm_many ?? new ConfirmBulkRestore();
+		$this->confirm           = $confirm ?? new ConfirmRestore();
+		$this->confirm_many      = $confirm_many ?? new ConfirmBulkRestore();
+		$this->picker            = new DirectoryPicker();
+		$this->confirm_directory = new ConfirmDirectoryRollback();
 	}
 
 	/**
@@ -81,11 +97,19 @@ final class RollbackScreen {
 	public function on_load(): void {
 		$this->confirm->handle_post();
 		$this->confirm_many->handle_post();
+		$this->confirm_directory->handle_post();
 		( new Pruner() )->discard_stale();
 		// F9 writes only here: for those who may see the screen, and not on the confirm page (SPEC §9 v0.2).
-		if ( current_user_can( self::CAPABILITY ) && ! ConfirmRestore::requested() && ! ConfirmBulkRestore::requested() ) {
+		if ( current_user_can( self::CAPABILITY ) && ! $this->on_subpage() ) {
 			( new ChangeDetector() )->detect();
 		}
+	}
+
+	/**
+	 * Whether this request is one of the confirm or list pages rather than the log.
+	 */
+	private function on_subpage(): bool {
+		return ConfirmRestore::requested() || ConfirmBulkRestore::requested() || DirectoryPicker::requested() || ConfirmDirectoryRollback::requested();
 	}
 
 	/**
@@ -107,6 +131,18 @@ final class RollbackScreen {
 			echo '</div>';
 			return;
 		}
+		if ( DirectoryPicker::requested() ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+			$this->picker->render();
+			echo '</div>';
+			return;
+		}
+		if ( ConfirmDirectoryRollback::requested() ) {
+			echo '<div class="wrap"><h1>' . esc_html__( 'Plugin Rollback', 'performant-plugin-rollback' ) . '</h1>';
+			$this->confirm_directory->render();
+			echo '</div>';
+			return;
+		}
 		$status = ( new FilesystemCheck() )->status();
 		$rows   = ( new UpdateLog() )->newest( UpdateLog::CAP );
 
@@ -115,12 +151,14 @@ final class RollbackScreen {
 		echo '<p class="description">' . esc_html__( 'On nginx, add this rule to the server block so visitors cannot read the copies:', 'performant-plugin-rollback' ) . ' <code>' . esc_html( 'location ~ /wp-content/perfrollback-copies- { deny all; }' ) . '</code></p>';
 		$this->confirm->render_notice();
 		$this->confirm_many->render_notice();
+		$this->confirm_directory->render_notice();
 		$this->render_status( $status );
 		if ( ! $rows ) {
 			echo '<p>' . esc_html__( 'No updates yet. The next time a plugin or theme updates, a copy of the version before it is kept here, and you can put it back in one click.', 'performant-plugin-rollback' ) . '</p>';
 		} else {
 			$this->render_table( $rows, $status );
 		}
+		$this->picker->render_section();
 		echo '<p>' . esc_html__( 'Uninstalling this plugin removes all copies and the update log. Deactivating keeps them; restores are available while the plugin is active.', 'performant-plugin-rollback' ) . '</p>';
 		$this->render_diagnostics();
 		echo '</div>';
@@ -132,7 +170,7 @@ final class RollbackScreen {
 	 * @param string $hook_suffix Current admin page.
 	 */
 	public function enqueue( $hook_suffix ): void {
-		if ( 'tools_page_' . self::SLUG !== $hook_suffix || ConfirmRestore::requested() || ConfirmBulkRestore::requested() || ! current_user_can( 'update_plugins' ) ) {
+		if ( 'tools_page_' . self::SLUG !== $hook_suffix || $this->on_subpage() || ! current_user_can( 'update_plugins' ) ) {
 			return;
 		}
 		wp_enqueue_script( 'clipboard' );
@@ -248,7 +286,7 @@ final class RollbackScreen {
 	 */
 	private function how( array $row ): string {
 		if ( 'restore' === ( $row['event'] ?? '' ) ) {
-			return __( 'Restore', 'performant-plugin-rollback' );
+			return 'directory' === ( $row['source'] ?? '' ) ? __( 'Restored from WordPress.org', 'performant-plugin-rollback' ) : __( 'Restore', 'performant-plugin-rollback' );
 		}
 		if ( 'outside' === ( $row['event'] ?? '' ) ) {
 			return __( 'Changed outside an update', 'performant-plugin-rollback' );
