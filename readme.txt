@@ -13,7 +13,7 @@ Keeps a copy of each plugin and theme just before it updates, logs every update,
 
 Performant Plugin Rollback keeps a copy of each plugin and theme just before it updates and logs every update. Tools → Plugin Rollback shows whether copies are being kept (and why not, if they are not) and the newest 200 log entries (updates, restores and changes made outside an update), with a Restore link on the latest update of each item.
 
-The copy is made on your server, so premium and custom plugins work too: nothing is downloaded and no outside site is contacted. The update log is free.
+The copy is made on your server, so premium and custom plugins work too, with no download. For a free plugin from WordPress.org you can also choose any earlier version the directory lists; it is downloaded from WordPress.org only when you click Confirm. The update log is free.
 
 Use it to undo plugin update mistakes, to see the update history of a site, to revert plugin or theme changes, or when a plugin broke my site.
 
@@ -21,7 +21,7 @@ What it does not do:
 
 * It keeps one copy per item, not a history of copies.
 * It does not update WordPress core or translation files.
-* It does not install an older version from the plugin directory.
+* It installs an older version from the plugin directory only for a free plugin, and only when you confirm it (see External services).
 * It does not do a database rollback.
 * It does not work on multisite.
 * It keeps no copy of updates made over FTP, a file manager or a deploy (they are logged when you open the screen).
@@ -88,12 +88,17 @@ No. The plugin says: `Performant Plugin Rollback does not support multisite yet.
 
 = Does it contact any other site? =
 
-No, never. It downloads nothing and sends nothing. There is no telemetry, opt-in or not. The Copy diagnostics block is only copied by you, when you paste it into a support request.
+No. It sends no data and has no telemetry, opt-in or not. The only outside requests are the ones you start when you roll a WordPress.org plugin back to an earlier version: WordPress asks WordPress.org for the plugin's version list, then downloads the version you confirm from downloads.wordpress.org. The Copy diagnostics block is only copied by you, when you paste it into a support request.
+
+== External services ==
+
+Rolling a plugin back to an earlier WordPress.org version (Tools → Plugin Rollback, "Roll back to an earlier WordPress.org version") contacts WordPress.org, and only when you ask. "Show earlier versions" asks api.wordpress.org for the plugin's version list through WordPress's own plugins API, sending the plugin's slug. Confirm downloads that version's zip from downloads.wordpress.org. Nothing else is sent and nothing is requested at any other time. WordPress.org terms: https://wordpress.org/about/privacy/
 
 == Changelog ==
 
 = 0.1.0 =
 * Copies are kept before updates, every update is logged, and Tools → Plugin Rollback shows the log.
+* Roll a WordPress.org plugin back to any earlier version it lists (downloaded only when you confirm).
 * WP-CLI: `wp performant-rollback list` and `restore`, with exit codes.
 * Restore a plugin or theme from its copy, after a confirm page that warns that database changes are not undone.
 * Uninstall removes the copies and the log; the screen says so beforehand.
