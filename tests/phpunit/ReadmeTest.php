@@ -77,6 +77,21 @@ class ReadmeTest extends WP_UnitTestCase {
 		$this->assertSame( $header[1], $constant[1], 'PERFROLLBACK_VERSION and the plugin header Version differ.' );
 	}
 
+	public function test_readme_has_the_external_services_section_with_both_hosts() {
+		// F10 (v0.3) is the one outside request; the readme must name both hosts and when they are used (SPEC §13).
+		preg_match( '/^== External services ==\n(.*?)(?=^== |\z)/ms', $this->readme, $section );
+		$this->assertNotEmpty( $section, 'The External services section is missing.' );
+		foreach ( array( 'api.wordpress.org', 'downloads.wordpress.org', 'Confirm', 'slug' ) as $item ) {
+			$this->assertStringContainsString( $item, $section[1], $item );
+		}
+	}
+
+	public function test_readme_no_longer_says_nothing_is_downloaded() {
+		foreach ( array( 'downloads nothing', 'nothing is downloaded', 'no outside site is contacted', 'does not install an older version from the plugin directory' ) as $claim ) {
+			$this->assertStringNotContainsStringIgnoringCase( $claim, $this->readme, $claim );
+		}
+	}
+
 	public function test_changelog_has_no_unreleased_section() {
 		// Behaviour on main that is not in the release is what the Stable tag would ship without saying so.
 		$this->assertStringNotContainsString( '= Unreleased =', $this->readme );
