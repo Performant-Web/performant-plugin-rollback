@@ -282,6 +282,49 @@ class DirectoryRollbackTest extends WP_UnitTestCase {
 		$this->assertSame( 0, self::$calls['api'] );
 	}
 
+	/**
+	 * Restores off. With file changes off, core removes update_plugins, so the capability check refuses first;
+	 * a filesystem WordPress can't write directly reaches FilesystemCheck.
+	 *
+	 * @return array<string,array{0: string, 1: string}>
+	 */
+	public function restores_off(): array {
+		return array(
+			'file changes off' => array( 'file-mods', 'forbidden' ),
+			'not direct'       => array( 'ftpext', 'not-direct' ),
+		);
+	}
+
+	/**
+	 * With restores off, a confirmed rollback is refused before any request, and nothing on disk changes.
+	 *
+	 * @dataProvider restores_off
+	 *
+	 * @param string $setup Which restores-off condition to simulate.
+	 * @param string $code  Expected refusal code.
+	 */
+	public function test_restores_off_refuses_before_any_request( string $setup, string $code ) {
+		$base = $this->install();
+		if ( 'file-mods' === $setup ) {
+			add_filter( 'file_mod_allowed', '__return_false' ); // What DISALLOW_FILE_MODS does.
+		} else {
+			remove_all_filters( 'filesystem_method' );
+			add_filter( 'filesystem_method', fn() => 'ftpext' );
+		}
+		self::$served = $this->fixtures->plugin_zip( 'dr-plugin', '1.0' );
+		$before       = $this->snapshot( 'dr-plugin' );
+
+		$result = ( new DirectoryRollback() )->rollback( $base, '1.0', true );
+
+		$this->assertFalse( $result['ok'] );
+		$this->assertSame( $code, $result['code'] );
+		$this->assertNotSame( '', $result['reason'] );
+		$this->assertArrayNotHasKey( 'step', $result );
+		$this->assertSame( array( 'api' => 0, 'download' => 0 ), self::$calls ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertSame( $before, $this->snapshot( 'dr-plugin' ) );
+		$this->assertSame( array(), ( new UpdateLog() )->newest() );
+	}
+
 	public function test_a_foreign_host_in_the_list_is_never_requested() {
 		$base                = $this->install();
 		self::$listed['1.0'] = 'https://example.com/plugin/dr-plugin.1.0.zip';
