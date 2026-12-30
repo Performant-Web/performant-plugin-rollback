@@ -1,4 +1,5 @@
 === Performant Plugin Rollback ===
+Contributors: performantweb
 Tags: rollback, plugin update, update log, restore plugin, downgrade
 Requires at least: 6.8
 Tested up to: 7.2
