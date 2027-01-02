@@ -527,9 +527,9 @@ class PermissionsTest extends WP_UnitTestCase {
 	private function defined_in_src( $callback ): bool {
 		if ( is_array( $callback ) ) {
 			$class      = is_object( $callback[0] ) ? get_class( $callback[0] ) : (string) $callback[0];
-			$reflection = new ReflectionMethod( $class, (string) $callback[1] );
+			$reflection = perfrollback_accessible( new ReflectionMethod( $class, (string) $callback[1] ) );
 		} elseif ( is_string( $callback ) && false !== strpos( $callback, '::' ) ) {
-			$reflection = new ReflectionMethod( $callback );
+			$reflection = perfrollback_accessible( new ReflectionMethod( $callback ) );
 		} else {
 			$reflection = new ReflectionFunction( $callback );
 		}
